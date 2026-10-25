@@ -1,0 +1,509 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Tic-Tac-Toe</title>
+<style>
+  :root {
+    --bg: #faf7f2;
+    --panel: #ffffff;
+    --border: #e6ddd0;
+    --ink: #2b2420;
+    --ink-soft: #7a6f62;
+    --accent: #d9622b;
+    --x-color: #2b6cb0;
+    --o-color: #c0392b;
+    --win-bg: #fcebd9;
+    --steal-hover: #fff3e0;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    min-height: 100%;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+  }
+  .page {
+    max-width: 640px;
+    margin: 0 auto;
+    padding: 48px 24px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 20px;
+  }
+  .back-link { align-self: flex-start; color: var(--ink-soft); font-size: 13px; text-decoration: none; }
+  .back-link:hover { text-decoration: underline; }
+
+  h1 { font-size: 22px; margin: 0; }
+  .status { font-size: 16px; font-weight: 600; min-height: 22px; }
+
+  /* 5x5 grid: the center 3x3 looks like a normal board. The surrounding
+     16 cells are REAL, playable cells too (same rules, same win-lines —
+     see the generated WIN_LINES below) but kept visually invisible: no
+     background/border at rest, so the board still READS as a 3x3 game
+     at a glance, even though the outer ring is quietly live the whole
+     time. A faint hover tint is the only hint they're there. */
+  .board-wrap { position: relative; }
+  .board {
+    display: grid;
+    grid-template-columns: repeat(5, 96px);
+    grid-template-rows: repeat(5, 96px);
+    gap: 8px;
+  }
+
+  .cell {
+    position: relative;
+    background: var(--panel);
+    border: none;
+    border-radius: 10px;
+    font-size: 42px;
+    font-weight: 700;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--ink);
+  }
+  .cell:disabled { cursor: default; }
+  .cell:not(:disabled):hover { background: #f3eee5; }
+  .cell.stealable:not(:disabled):hover { background: var(--steal-hover); }
+
+  /* Deliberately no :hover rule here — the outer ring stays fully
+     invisible even on hover (cursor:pointer, inherited from .cell, is
+     the only hint anything is there). */
+  .cell.outer, .cell.outer:not(:disabled):hover { background: transparent; }
+  .cell.x { color: var(--x-color); }
+  .cell.o { color: var(--o-color); }
+  .cell.win { background: var(--win-bg); animation: cellExplode 0.7s ease-out; }
+
+  @keyframes cellExplode {
+    0%   { transform: scale(1); box-shadow: none; }
+    35%  { transform: scale(1.18); box-shadow: 0 0 28px 10px rgba(217, 98, 43, 0.55); }
+    100% { transform: scale(1); box-shadow: none; }
+  }
+
+  /* Requirement: the lock indicator is translucent and covers the whole
+     box, not a small corner badge -- the mark underneath should still be
+     faintly visible through it. */
+  .lock-overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(43, 36, 32, 0.42);
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 30px;
+    pointer-events: none;
+  }
+
+  .confetti-layer {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    overflow: visible;
+    z-index: 5;
+  }
+  .confetti-piece {
+    position: absolute;
+    width: 10px;
+    height: 16px;
+    border-radius: 2px;
+  }
+
+  .meteor { position: absolute; font-size: 48px; width: 48px; height: 48px; line-height: 48px; text-align: center; z-index: 10; }
+
+  /* A different, destructive animation from the golden win-explosion —
+     a hot red/orange flash as the cell gets wiped, not a celebration.
+     Three distinct beats, not a quick two-point tween: the burst, a
+     brief hold so the burst actually registers, then a clearly visible
+     shrink-down into nothing -- the "disappearing" part, on its own. */
+  .cell.meteor-hit { animation: meteorExplode 0.7s ease-in forwards; z-index: 20; }
+  @keyframes meteorExplode {
+    0%   { transform: scale(1) rotate(0deg); box-shadow: none; opacity: 1; }
+    30%  { transform: scale(2.1) rotate(8deg); box-shadow: 0 0 60px 30px rgba(192, 57, 43, 0.7); background: #3a1f1a; color: #ffdcd0; opacity: 1; }
+    60%  { transform: scale(1.1) rotate(2deg); box-shadow: 0 0 20px 8px rgba(192, 57, 43, 0.4); background: #3a1f1a; color: #ffdcd0; opacity: 1; }
+    100% { transform: scale(0.05) rotate(-15deg); opacity: 0; }
+  }
+
+  #resetBtn {
+    background: var(--accent);
+    color: #fff;
+    border: none;
+    padding: 10px 22px;
+    border-radius: 10px;
+    font-size: 14px;
+    font-weight: 500;
+    cursor: pointer;
+  }
+  #resetBtn:hover { opacity: 0.9; }
+
+  /* Top-right corner of the page, not just the board -- fixed to the
+     viewport so it stays put regardless of scroll position. */
+  #meteorModeToggle {
+    position: fixed;
+    top: 16px;
+    right: 16px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 7px 14px 7px 10px;
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--ink-soft);
+    cursor: pointer;
+  }
+  #meteorModeToggle .dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--ink-soft);
+    flex-shrink: 0;
+    transition: background 0.15s ease;
+  }
+  #meteorModeToggle.on { color: var(--ink); }
+  #meteorModeToggle.on .dot { background: #2ecc71; }
+  #meteorModeToggle:hover { background: #f3eee5; }
+
+  .rules { color: var(--ink-soft); font-size: 12.5px; text-align: center; max-width: 360px; line-height: 1.6; }
+  .rules b { color: var(--ink); }
+</style>
+</head>
+<body>
+
+<div class="page">
+  <button type="button" id="meteorModeToggle" class="on" aria-pressed="true">
+    <span class="dot"></span><span id="meteorModeLabel">No One Would Win Mode: ON</span>
+  </button>
+
+  <a class="back-link" href="../index.html">← Little Games</a>
+  <h1>⭕ Tic-Tac-Toe</h1>
+  <div class="status" id="status">X's turn</div>
+
+  <div class="board-wrap">
+    <div class="board" id="board"></div>
+    <div class="confetti-layer" id="confettiLayer"></div>
+  </div>
+
+  <button type="button" id="resetBtn">New game</button>
+  <p class="rules">
+    The board is bigger than it looks — the invisible squares around the edge are real and playable, with the exact same rules as the visible center.
+    <b>Steal rule:</b> click an opponent's square to steal it instead of playing an empty one — but a stolen square locks forever (translucent lock) and can never change hands again.
+    <b>Cooldown:</b> you can't steal twice in a row on your own consecutive turns — if you just stole, your next move has to be a normal placement.
+    <b>Traditional rule:</b> 3 in a row anywhere on the board — horizontal, vertical, or diagonal — wins outright.
+    <b>An L-shape</b> — a bent corner of 3 of your own marks, not a straight line — calls down a meteor instead, wiping out those 3 squares plus two random squares the opponent had played.
+    If neither player has a legal move left and nobody's won, it's a draw.
+  </p>
+</div>
+
+<script>
+  // The board is a real 5x5 (25 cells) — the outer 16 are playable, not
+  // just decoration. Winning is back to traditional tic-tac-toe: any 3
+  // in a row, horizontal, vertical, OR diagonal, wins (WIN_LINES, all 48
+  // possible length-3 lines on the 5x5 board). The meteor is a SEPARATE,
+  // non-overlapping shape — an L-shaped bent corner, never a straight
+  // line — so the two mechanics don't conflict: a straight 3-in-a-row
+  // always wins outright before a meteor could ever be considered.
+  const SIZE = 5;
+  const idx = (r, c) => r * SIZE + c;
+  const L_SHAPES = (() => {
+    const shapes = [];
+    const seen = new Set();
+    for (let r = 0; r < SIZE; r++) {
+      for (let c = 0; c < SIZE; c++) {
+        for (const dr of [-1, 1]) {        // vertical arm direction
+          for (const dc of [-1, 1]) {      // horizontal arm direction
+            const verticalArm = idx(r + dr, c);
+            const horizontalArm = idx(r, c + dc);
+            if (r + dr >= 0 && r + dr < SIZE && c + dc >= 0 && c + dc < SIZE) {
+              const shape = [idx(r, c), verticalArm, horizontalArm];
+              const key = [...shape].sort((a, b) => a - b).join(',');
+              if (!seen.has(key)) { seen.add(key); shapes.push(shape); }
+            }
+          }
+        }
+      }
+    }
+    return shapes;
+  })();
+  const WIN_LINES = (() => {
+    const lines = [];
+    for (let r = 0; r < SIZE; r++)
+      for (let c = 0; c <= SIZE - 3; c++) lines.push([idx(r, c), idx(r, c + 1), idx(r, c + 2)]);        // horizontal
+    for (let r = 0; r <= SIZE - 3; r++)
+      for (let c = 0; c < SIZE; c++) lines.push([idx(r, c), idx(r + 1, c), idx(r + 2, c)]);              // vertical
+    for (let r = 0; r <= SIZE - 3; r++)
+      for (let c = 0; c <= SIZE - 3; c++) lines.push([idx(r, c), idx(r + 1, c + 1), idx(r + 2, c + 2)]); // diagonal \
+    for (let r = 0; r <= SIZE - 3; r++)
+      for (let c = 2; c < SIZE; c++) lines.push([idx(r, c), idx(r + 1, c - 1), idx(r + 2, c - 2)]);       // diagonal /
+    return lines;
+  })();
+
+  // Each cell: `mark` (null/X/O) and `locked` (steal rule). `stoleLast`
+  // tracks, per player, whether THEIR most recent move was a steal — the
+  // cooldown rule reads this before allowing another steal, and it's
+  // independent per player: X stealing doesn't restrict O's very next
+  // move at all.
+  let cells = Array.from({ length: 25 }, () => ({ mark: null, locked: false }));
+  let currentPlayer = 'X';
+  let gameOver = false;
+  let stoleLast = { X: false, O: false };
+  let animating = false;   // true during the meteor sequence -- board is inert while it plays out
+  let meteorModeOn = true; // "No One Would Win Mode" -- toggled top-right; off = L-shapes do nothing at all
+
+  function wait(ms) { return new Promise((resolve) => setTimeout(resolve, ms)); }
+
+  const boardEl = document.getElementById('board');
+  const statusEl = document.getElementById('status');
+  const confettiLayerEl = document.getElementById('confettiLayer');
+
+  function checkWinner() {
+    for (const line of WIN_LINES) {
+      const [a, b, c] = line;
+      const ma = cells[a].mark;
+      if (ma && ma === cells[b].mark && ma === cells[c].mark) {
+        return { winner: ma, line };
+      }
+    }
+    return null;
+  }
+
+  // A cell is a legal target for `player` if it's empty, OR it's unlocked
+  // and belongs to the OTHER player (a steal) AND this player didn't
+  // steal on their own immediately preceding turn (the cooldown).
+  function isLegalTarget(cell, player) {
+    if (cell.mark === null) return true;
+    if (cell.locked || cell.mark === player) return false;
+    return !stoleLast[player];
+  }
+
+  function hasLegalMove(player) {
+    return cells.some((c) => isLegalTarget(c, player));
+  }
+
+  // Did `player`'s marks just form an L-shape (a bent corner of 3, not a
+  // straight line)? Checked AFTER confirming there's no win -- a win
+  // always takes priority over a meteor (not that the two can actually
+  // overlap: a straight line and a bent corner are different shapes).
+  function checkMeteor(player) {
+    for (const shape of L_SHAPES) {
+      const [a, b, c] = shape;
+      if (cells[a].mark === player && cells[b].mark === player && cells[c].mark === player) {
+        return shape;
+      }
+    }
+    return null;
+  }
+
+  // ---- Rendering: all 25 cells are real, playable buttons now. The only
+  // difference between the center 3x3 and the outer ring is the "outer"
+  // CSS class, which keeps them visually invisible at rest (see the
+  // .cell.outer rules above) — not a gameplay difference at all. ----
+  function render() {
+    boardEl.innerHTML = '';
+    for (let row = 0; row < 5; row++) {
+      for (let col = 0; col < 5; col++) {
+        const i = idx(row, col);
+        const inCenter = row >= 1 && row <= 3 && col >= 1 && col <= 3;
+        const cell = cells[i];
+        const btn = document.createElement('button');
+        const classes = ['cell'];
+        if (!inCenter) classes.push('outer');
+        if (cell.mark) classes.push(cell.mark.toLowerCase());
+        if (!gameOver && !cell.locked && cell.mark && cell.mark !== currentPlayer) classes.push('stealable');
+        btn.className = classes.join(' ');
+        btn.textContent = cell.mark || '';
+        btn.disabled = gameOver || animating || !isLegalTarget(cell, currentPlayer);
+        btn.setAttribute(
+          'aria-label',
+          'Cell ' + (i + 1) + (cell.mark ? ', ' + cell.mark + (cell.locked ? ', locked' : '') : ', empty')
+        );
+        if (cell.locked) {
+          const overlay = document.createElement('span');
+          overlay.className = 'lock-overlay';
+          overlay.textContent = '🔒';
+          btn.appendChild(overlay);
+        }
+        btn.addEventListener('click', () => play(i));
+        boardEl.appendChild(btn);
+      }
+    }
+  }
+
+  async function play(index) {
+    const cell = cells[index];
+    if (gameOver || animating || !isLegalTarget(cell, currentPlayer)) return;
+    const mover = currentPlayer;
+
+    const wasSteal = cell.mark !== null;
+    cell.mark = mover;
+    if (wasSteal) cell.locked = true;
+    stoleLast[mover] = wasSteal;
+
+    const result = checkWinner();
+    if (result) {
+      gameOver = true;
+      render();
+      statusEl.textContent = result.winner + ' wins!';
+      // render() builds the board in the same row*5+col order cell indices
+      // already use, so the DOM child index matches the cell index directly.
+      result.line.forEach((i) => boardEl.children[i].classList.add('win'));
+      celebrate();
+      return;
+    }
+
+    const meteorLine = meteorModeOn ? checkMeteor(mover) : null;
+    if (meteorLine) {
+      const opponent = mover === 'X' ? 'O' : 'X';
+      animating = true;
+      render();   // show the completed line, board locked while the meteor plays out
+      await meteorStrike(meteorLine, mover, opponent);
+      animating = false;
+    }
+
+    const nextPlayer = mover === 'X' ? 'O' : 'X';
+    if (!hasLegalMove(nextPlayer)) {
+      gameOver = true;
+      currentPlayer = nextPlayer;
+      render();
+      statusEl.textContent = "It's a draw — no legal moves left!";
+      return;
+    }
+
+    currentPlayer = nextPlayer;
+    statusEl.textContent = currentPlayer + "'s turn";
+    render();
+  }
+
+  // ---- Meteor mechanic: an L-shape (not a straight line) calls down a
+  // meteor that destroys those 3 cells, then (verified separately in
+  // Python before writing this) up to two RANDOM squares the opponent
+  // had played, anywhere on the board, locked or not. ----
+  function shuffleInPlace(arr) {
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [arr[i], arr[j]] = [arr[j], arr[i]];
+    }
+  }
+
+  async function meteorStrike(line, mover, opponent) {
+    statusEl.textContent = '☄️ Meteor incoming — ' + mover + "'s row is in trouble!";
+
+    const boardRect = boardEl.getBoundingClientRect();
+    const targetRect = boardEl.children[line[0]].getBoundingClientRect();   // land on the L's corner
+    const landX = targetRect.left - boardRect.left + targetRect.width / 2 - 24;
+    const landY = targetRect.top - boardRect.top + targetRect.height / 2 - 24;
+
+    const meteorEl = document.createElement('div');
+    meteorEl.className = 'meteor';
+    meteorEl.textContent = '☄️';
+    meteorEl.style.left = landX + 'px';
+    meteorEl.style.top = landY + 'px';
+    confettiLayerEl.appendChild(meteorEl);
+
+    await meteorEl.animate(
+      [
+        { transform: 'translateY(-260px) scale(0.6) rotate(-20deg)', opacity: 0, offset: 0 },
+        { transform: 'translateY(-260px) scale(0.6) rotate(-20deg)', opacity: 1, offset: 0.08 },
+        { transform: 'translateY(0) scale(1.1) rotate(10deg)', opacity: 1, offset: 1 },
+      ],
+      { duration: 550, easing: 'cubic-bezier(.3,.6,.4,1)', fill: 'forwards' }
+    ).finished;
+    meteorEl.remove();
+
+    // Impact: the triggering line explodes and is wiped clean.
+    line.forEach((i) => boardEl.children[i].classList.add('meteor-hit'));
+    await wait(700);   // matches meteorExplode's 0.7s burst-hold-shrink sequence, so it finishes before clearing
+    line.forEach((i) => { cells[i] = { mark: null, locked: false }; });
+    render();
+
+    // Following them: up to two random squares the opponent had played.
+    const opponentCells = cells.map((c, i) => (c.mark === opponent ? i : null)).filter((i) => i !== null);
+    shuffleInPlace(opponentCells);
+    const destroyed = opponentCells.slice(0, 2);
+
+    if (destroyed.length) {
+      await wait(200);
+      destroyed.forEach((i) => boardEl.children[i].classList.add('meteor-hit'));
+      await wait(700);   // matches meteorExplode's 0.7s burst-hold-shrink sequence, so it finishes before clearing
+      destroyed.forEach((i) => { cells[i] = { mark: null, locked: false }; });
+      render();
+    }
+
+    statusEl.textContent =
+      '💥 Meteor strike! ' + mover + "'s row was destroyed" +
+      (destroyed.length ? `, plus ${destroyed.length} of ${opponent}'s move(s)` : '') + '.';
+    await wait(3000);   // the "what just happened" message stays up for 3 full seconds
+  }
+
+  // ---- The win celebration: an explosion on the winning cells (pure
+  // CSS, see .cell.win's animation above) plus colourful fabric bursting
+  // out from both sides of the board, using the invisible outer ring as
+  // room to fly through before leaving the board entirely. ----
+  const CONFETTI_COLORS = ['#e74c3c', '#f1c40f', '#2ecc71', '#3498db', '#9b59b6', '#e67e22', '#1abc9c'];
+
+  function celebrate() {
+    confettiLayerEl.innerHTML = '';
+    const boardRect = boardEl.getBoundingClientRect();
+    const centerY = boardRect.height / 2;
+
+    [-1, 1].forEach((side) => {   // -1 = burst from the left side, 1 = from the right
+      for (let i = 0; i < 14; i++) {
+        const piece = document.createElement('div');
+        piece.className = 'confetti-piece';
+        piece.style.background = CONFETTI_COLORS[Math.floor(Math.random() * CONFETTI_COLORS.length)];
+        const startX = side === -1 ? 0 : boardRect.width;
+        const startY = centerY + (Math.random() * 160 - 80);
+        piece.style.left = startX + 'px';
+        piece.style.top = startY + 'px';
+        confettiLayerEl.appendChild(piece);
+
+        const travel = side * (160 + Math.random() * 120);   // flies further OUT to that side
+        const drift = Math.random() * 140 - 70;               // a bit of vertical scatter
+        const spin = (Math.random() * 720 - 360) + 'deg';
+
+        piece.animate(
+          [
+            { transform: 'translate(0, 0) rotate(0deg)', opacity: 1 },
+            { transform: `translate(${travel}px, ${drift}px) rotate(${spin})`, opacity: 0 },
+          ],
+          { duration: 900 + Math.random() * 500, easing: 'cubic-bezier(.2,.6,.3,1)', fill: 'forwards' }
+        );
+      }
+    });
+
+    setTimeout(() => { confettiLayerEl.innerHTML = ''; }, 1600);
+  }
+
+  function reset() {
+    cells = Array.from({ length: 25 }, () => ({ mark: null, locked: false }));
+    currentPlayer = 'X';
+    gameOver = false;
+    animating = false;
+    stoleLast = { X: false, O: false };
+    confettiLayerEl.innerHTML = '';
+    statusEl.textContent = "X's turn";
+    render();
+  }
+
+  document.getElementById('resetBtn').addEventListener('click', reset);
+
+  const meteorModeBtn = document.getElementById('meteorModeToggle');
+  const meteorModeLabel = document.getElementById('meteorModeLabel');
+  meteorModeBtn.addEventListener('click', () => {
+    meteorModeOn = !meteorModeOn;
+    meteorModeBtn.classList.toggle('on', meteorModeOn);
+    meteorModeBtn.setAttribute('aria-pressed', String(meteorModeOn));
+    meteorModeLabel.textContent = 'No One Would Win Mode: ' + (meteorModeOn ? 'ON' : 'OFF');
+  });
+  render();
+</script>
+
+</body>
+</html>
