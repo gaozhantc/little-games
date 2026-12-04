@@ -19,6 +19,7 @@
     --capture-ring: rgba(192, 57, 43, 0.75);
     --check-glow: rgba(192, 57, 43, 0.55);
     --last-move: rgba(155, 199, 0, 0.45);
+    --win-bg: #fcebd9;
   }
   * { box-sizing: border-box; }
   html, body {
@@ -45,6 +46,12 @@
   .status.check { color: #c0392b; }
 
   .board-wrap { display: flex; }
+  /* display:inline-block forces this to shrink-wrap tightly to .board's
+     own size (448px + border) regardless of ambient layout context --
+     a safer guarantee than relying on plain block width:auto resolution
+     through the flex boundary above it. Needed so confetti-layer's
+     inset:0 lines up with the actual board pixels, not something wider. */
+  .board-inner { position: relative; display: inline-block; }
   .ranks {
     display: flex;
     flex-direction: column;
@@ -86,6 +93,32 @@
      pattern's own identity while still reading as "this one's picked." */
   .sq.selected { filter: brightness(0.65); }
   .sq.in-check { box-shadow: inset 0 0 0 4px var(--check-glow); }
+
+  /* Checkmate celebration -- the exact same effect as this project's
+     other game's win: the decisive square (here, the checkmated king's
+     own square -- chess's closest equivalent to "the 3 cells that
+     formed the winning line") gets this scale-and-glow pulse, then
+     confetti bursts from both sides of the board (celebrate(), below). */
+  .sq.win { background: var(--win-bg); animation: cellExplode 0.7s ease-out; }
+  @keyframes cellExplode {
+    0%   { transform: scale(1); box-shadow: none; }
+    35%  { transform: scale(1.18); box-shadow: 0 0 28px 10px rgba(217, 98, 43, 0.55); }
+    100% { transform: scale(1); box-shadow: none; }
+  }
+
+  .confetti-layer {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    overflow: visible;
+    z-index: 5;
+  }
+  .confetti-piece {
+    position: absolute;
+    width: 10px;
+    height: 16px;
+    border-radius: 2px;
+  }
   .piece { position: relative; z-index: 2; }
 
   /* Pop-in when a piece is selected. A real @keyframes animation, not a
@@ -247,7 +280,16 @@
   <div class="board-wrap">
     <div class="ranks" id="ranks"></div>
     <div>
-      <div class="board" id="board"></div>
+      <!-- board-inner wraps ONLY .board (not .files below it), sized
+           exactly to it, so confetti-layer's inset:0 lines up with the
+           actual board pixels, not the wider labeled area. Deliberately
+           a separate container from .board itself, which has its own
+           overflow:hidden (for the checkered corners) that would clip
+           confetti the moment it tried to fly past the board's edge. -->
+      <div class="board-inner">
+        <div class="board" id="board"></div>
+        <div class="confetti-layer" id="confettiLayer"></div>
+      </div>
       <div class="files" id="files"></div>
     </div>
   </div>
@@ -416,6 +458,7 @@
   let animating = false;        // true while a piece is mid-flight between two squares
 
   const boardEl = document.getElementById('board');
+  const confettiLayerEl = document.getElementById('confettiLayer');
   const statusEl = document.getElementById('status');
   const capturedByWhiteEl = document.getElementById('capturedByWhite');
   const capturedByBlackEl = document.getElementById('capturedByBlack');
@@ -830,11 +873,58 @@
       statusEl.textContent = inCheck
         ? `Checkmate! ${opp(turn) === 'w' ? 'White' : 'Black'} wins.`
         : "Stalemate — it's a draw.";
-    } else {
-      statusEl.textContent = (turn === 'w' ? 'White' : 'Black') + ' to move' + (inCheck ? ' — Check!' : '');
+      render();
+      if (inCheck) {
+        // The checkmated king's own square is chess's closest match to
+        // "the cells that formed the winning line" -- added to the DOM
+        // directly (same pattern as this project's other game), since
+        // render() won't run again once gameOver blocks further clicks.
+        boardEl.children[idx(kr, kc)].classList.add('win');
+        celebrate();
+      }
+      return;
     }
 
+    statusEl.textContent = (turn === 'w' ? 'White' : 'Black') + ' to move' + (inCheck ? ' — Check!' : '');
     render();
+  }
+
+  // ---- Checkmate celebration -- ported verbatim from this project's
+  // other game's win effect: colourful fabric bursts out from both
+  // sides of the board and tumbles away. ----
+  const CONFETTI_COLORS = ['#e74c3c', '#f1c40f', '#2ecc71', '#3498db', '#9b59b6', '#e67e22', '#1abc9c'];
+
+  function celebrate() {
+    confettiLayerEl.innerHTML = '';
+    const boardRect = boardEl.getBoundingClientRect();
+    const centerY = boardRect.height / 2;
+
+    [-1, 1].forEach((side) => {   // -1 = burst from the left side, 1 = from the right
+      for (let i = 0; i < 14; i++) {
+        const piece = document.createElement('div');
+        piece.className = 'confetti-piece';
+        piece.style.background = CONFETTI_COLORS[Math.floor(Math.random() * CONFETTI_COLORS.length)];
+        const startX = side === -1 ? 0 : boardRect.width;
+        const startY = centerY + (Math.random() * 160 - 80);
+        piece.style.left = startX + 'px';
+        piece.style.top = startY + 'px';
+        confettiLayerEl.appendChild(piece);
+
+        const travel = side * (160 + Math.random() * 120);
+        const drift = Math.random() * 140 - 70;
+        const spin = (Math.random() * 720 - 360) + 'deg';
+
+        piece.animate(
+          [
+            { transform: 'translate(0, 0) rotate(0deg)', opacity: 1 },
+            { transform: `translate(${travel}px, ${drift}px) rotate(${spin})`, opacity: 0 },
+          ],
+          { duration: 900 + Math.random() * 500, easing: 'cubic-bezier(.2,.6,.3,1)', fill: 'forwards' }
+        );
+      }
+    });
+
+    setTimeout(() => { confettiLayerEl.innerHTML = ''; }, 1600);
   }
 
   function reset() {
@@ -850,6 +940,7 @@
     gameOver = false;
     pendingPromotion = null;
     animating = false;
+    confettiLayerEl.innerHTML = '';
     promoBackdrop.hidden = true;
     pinBackdrop.hidden = true;
     statusEl.textContent = 'White to move';
