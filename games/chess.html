@@ -713,7 +713,11 @@
       const dy = toRect.top - fromRect.top;
 
       const flying = document.createElement('span');
-      flying.className = 'flying-piece ' + (piece.color === 'w' ? 'white-piece' : 'black-piece');
+      // 'piece' is required here, not just decorative -- the color
+      // rules are compound selectors (.piece.white-piece), so without
+      // it neither matches and the flying clone falls back to the
+      // default dark ink color regardless of which side it belongs to.
+      flying.className = 'flying-piece piece ' + (piece.color === 'w' ? 'white-piece' : 'black-piece');
       flying.textContent = PIECE_GLYPH[piece.type];
       flying.style.left = startX + 'px';
       flying.style.top = startY + 'px';
