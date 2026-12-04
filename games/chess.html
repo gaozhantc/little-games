@@ -532,6 +532,8 @@
   let lastMove = null;          // {from:[r,c], to:[r,c]} for the highlight
   let capturedByWhite = [];     // black pieces white has captured
   let capturedByBlack = [];
+  let promotionBonusWhite = 0;  // net material gained from white's own pawn promotions (not a capture)
+  let promotionBonusBlack = 0;
   let gameOver = false;
   let pendingPromotion = null;  // {from, to} awaiting a promotion choice
   let animating = false;        // true while a piece is mid-flight between two squares
@@ -786,8 +788,11 @@
     // Just the point total per side, not which pieces specifically --
     // capturedByWhite/Black (the underlying type lists) still get
     // populated on every capture; only the display was simplified.
-    pointsByWhiteEl.textContent = totalPoints(capturedByWhite);
-    pointsByBlackEl.textContent = totalPoints(capturedByBlack);
+    // Promotion bonuses are added in too -- not a capture, but still a
+    // real material gain by the same real-chess accounting, and this
+    // points row is the only place that's shown.
+    pointsByWhiteEl.textContent = totalPoints(capturedByWhite) + promotionBonusWhite;
+    pointsByBlackEl.textContent = totalPoints(capturedByBlack) + promotionBonusBlack;
   }
 
   // ==========================================================================
@@ -1083,6 +1088,18 @@
       else capturedByBlack.push(captured.type);
     }
 
+    // Promotion isn't a capture (nothing was taken from the opponent),
+    // but real chess material counting still credits the promoting
+    // side with the NET gain -- the new piece's value minus the pawn's
+    // own value of 1, since that pawn was already worth 1 point before
+    // it promoted. Only the difference is a genuinely new gain, not the
+    // new piece's full value (verified: N/B -> +2, R -> +4, Q -> +8).
+    if (promoType) {
+      const gain = PIECE_VALUE[promoType] - 1;
+      if (piece.color === 'w') promotionBonusWhite += gain;
+      else promotionBonusBlack += gain;
+    }
+
     // En passant target: only set immediately after a pawn's two-square
     // opening move, and only for THIS move -- cleared otherwise, since
     // the capture window is exactly one ply.
@@ -1268,6 +1285,8 @@
     lastMove = null;
     capturedByWhite = [];
     capturedByBlack = [];
+    promotionBonusWhite = 0;
+    promotionBonusBlack = 0;
     gameOver = false;
     pendingPromotion = null;
     animating = false;
