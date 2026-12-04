@@ -821,10 +821,15 @@
           ];
 
       const anim = flying.animate(keyframes, { duration: 260, easing: 'ease-in-out', fill: 'forwards' });
-      anim.finished.then(() => {
-        flying.remove();
-        resolve();
-      });
+      // Deliberately NOT removed here -- resolves WITH the element
+      // itself (now at rest, scale(1), parked at the destination) and
+      // leaves its removal to the caller. For a capture specifically,
+      // the real board data/re-render doesn't happen until after the
+      // burst+wait sequence, and nothing else represents "the attacker
+      // has arrived" at that square in the meantime -- removing this
+      // clone immediately (as used to happen) left that square visibly
+      // empty, attacker included, for that whole window.
+      anim.finished.then(() => resolve(flying));
     });
   }
 
@@ -913,7 +918,16 @@
     // stays visible as the attacker's actual target while it flies in
     // at full (enlarged) size. It only disappears the instant landing
     // happens, right below.
-    await animatePieceFlight({ r: fromRC[0], c: fromRC[1] }, chosen, piece, !!capturedAt);
+    //
+    // flyingClone comes back still in the DOM, at rest (scale(1),
+    // parked at the destination) -- it stays there as the visual
+    // stand-in for "the attacker has arrived" through the burst/wait
+    // below, since the real board data hasn't changed yet and nothing
+    // ELSE represents the attacker at that square until render() runs.
+    // Removing it right when its own animation finished (the original
+    // behaviour) left that square looking completely empty -- attacker
+    // included -- for the whole burst/wait window on a capture.
+    const flyingClone = await animatePieceFlight({ r: fromRC[0], c: fromRC[1] }, chosen, piece, !!capturedAt);
 
     if (capturedAt) {
       // Hide it the SAME instant the attacker lands/shrinks -- before
@@ -929,6 +943,7 @@
       await wait(500);   // matches the burst/shards' own ~0.6s duration, so render()'s innerHTML wipe doesn't cut them off mid-flight
     }
 
+    flyingClone.remove();
     animating = false;
     makeMove(fromRC, chosen);
   }
