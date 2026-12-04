@@ -778,7 +778,7 @@
   // relative for exactly this) -- same technique already used
   // elsewhere in this project for its other flying-piece animations.
   // Returns a Promise that resolves once the flight finishes.
-  function animatePieceFlight(fromRC, toRC, piece) {
+  function animatePieceFlight(fromRC, toRC, piece, isCapture) {
     return new Promise((resolve) => {
       const boardRect = boardEl.getBoundingClientRect();
       const fromRect = boardEl.children[idx(fromRC.r, fromRC.c)].getBoundingClientRect();
@@ -802,13 +802,25 @@
       flying.style.height = fromRect.height + 'px';
       boardEl.appendChild(flying);
 
-      const anim = flying.animate(
-        [
-          { transform: 'translate(0px, 0px) scale(1.35)', offset: 0 },
-          { transform: `translate(${dx}px, ${dy}px) scale(1)`, offset: 1 },
-        ],
-        { duration: 260, easing: 'ease-in-out', fill: 'forwards' }
-      );
+      // For a quiet move, the piece shrinks smoothly the whole way --
+      // reads fine since there's nothing to visually "arrive at." For a
+      // capture, it stays at the full enlarged size for the ENTIRE
+      // translation (offset 0 -> 0.82) and only shrinks back down AFTER
+      // it's already landed, stationary (offset 0.82 -> 1) -- the piece
+      // visibly bears down on its target at full size, rather than
+      // already shrinking away mid-flight.
+      const keyframes = isCapture
+        ? [
+            { transform: 'translate(0px, 0px) scale(1.35)', offset: 0 },
+            { transform: `translate(${dx}px, ${dy}px) scale(1.35)`, offset: 0.82 },
+            { transform: `translate(${dx}px, ${dy}px) scale(1)`, offset: 1 },
+          ]
+        : [
+            { transform: 'translate(0px, 0px) scale(1.35)', offset: 0 },
+            { transform: `translate(${dx}px, ${dy}px) scale(1)`, offset: 1 },
+          ];
+
+      const anim = flying.animate(keyframes, { duration: 260, easing: 'ease-in-out', fill: 'forwards' });
       anim.finished.then(() => {
         flying.remove();
         resolve();
@@ -897,9 +909,22 @@
     const originPieceEl = originSq.querySelector('.piece');
     if (originPieceEl) originPieceEl.style.visibility = 'hidden';
 
-    await animatePieceFlight({ r: fromRC[0], c: fromRC[1] }, chosen, piece);
+    // Deliberately NOT hidden yet here -- the piece being captured
+    // stays visible as the attacker's actual target while it flies in
+    // at full (enlarged) size. It only disappears the instant landing
+    // happens, right below.
+    await animatePieceFlight({ r: fromRC[0], c: fromRC[1] }, chosen, piece, !!capturedAt);
 
     if (capturedAt) {
+      // Hide it the SAME instant the attacker lands/shrinks -- before
+      // the burst plays, not after. Previously this only happened once
+      // the whole board re-rendered at the very end of the move, which
+      // meant the burst/shard explosion was visibly firing on top of a
+      // piece that was still fully there the entire time -- exactly the
+      // "glimpse" bug: the explosion plays, but nothing looks destroyed.
+      const capturedPieceEl = boardEl.children[idx(capturedAt.r, capturedAt.c)].querySelector('.piece');
+      if (capturedPieceEl) capturedPieceEl.style.visibility = 'hidden';
+
       playCaptureBurst(capturedAt);
       await wait(500);   // matches the burst/shards' own ~0.6s duration, so render()'s innerHTML wipe doesn't cut them off mid-flight
     }
