@@ -148,23 +148,25 @@
   }
 
   /* Plays right where a captured piece was standing, timed to the
-     capturing piece's arrival. Same 3-phase burst/hold/shrink shape and
-     comparable scale+glow intensity as this project's other explosion
-     effects (its meteor/diamond hits), not a small glow contained
-     inside the square -- a bright flash core expanding well past its
-     own edges, then settling, then fading away. */
+     capturing piece's arrival. z-index is ABOVE .flying-piece's (30) on
+     purpose -- the burst sits OVER the piece as a translucent orange
+     tint you can still see it through, rather than glowing underneath
+     it where it barely showed at all. No border-radius (.sq itself has
+     square corners, flush with its neighbours) and no rotation -- a
+     tilted, rounded shape on top of a square-cornered square is what
+     made this read as "misaligned": its corners visibly poked out at
+     odd angles instead of expanding evenly around the piece. */
   .capture-burst {
     position: absolute;
-    border-radius: 8px;
     pointer-events: none;
-    z-index: 25;
+    z-index: 32;
   }
   .capture-burst.playing { animation: captureBurst 0.6s ease-out forwards; }
   @keyframes captureBurst {
-    0%   { transform: scale(1) rotate(0deg); background: rgba(255, 221, 140, 0.95); box-shadow: none; opacity: 1; }
-    22%  { transform: scale(2.6) rotate(10deg); background: rgba(255, 130, 30, 0.85); box-shadow: 0 0 70px 36px rgba(255, 120, 30, 0.75); opacity: 1; }
-    55%  { transform: scale(1.9) rotate(4deg); background: rgba(217, 98, 43, 0.55); box-shadow: 0 0 40px 20px rgba(217, 98, 43, 0.5); opacity: 1; }
-    100% { transform: scale(0.3) rotate(-8deg); background: rgba(217, 98, 43, 0); box-shadow: none; opacity: 0; }
+    0%   { transform: scale(1); background: rgba(255, 221, 140, 0.35); box-shadow: none; opacity: 1; }
+    22%  { transform: scale(2.6); background: rgba(255, 130, 30, 0.4); box-shadow: 0 0 70px 36px rgba(255, 120, 30, 0.75); opacity: 1; }
+    55%  { transform: scale(1.9); background: rgba(217, 98, 43, 0.3); box-shadow: 0 0 40px 20px rgba(217, 98, 43, 0.5); opacity: 1; }
+    100% { transform: scale(0.3); background: rgba(217, 98, 43, 0); box-shadow: none; opacity: 0; }
   }
 
   /* A handful of small debris shards flung outward from the capture
@@ -172,13 +174,14 @@
      scaled down and travelling a shorter distance -- a sharp "impact"
      scatter, not a celebration. Created and animated directly via the
      Web Animations API in spawnCaptureShards(), not CSS keyframes
-     (each one needs its own random direction/rotation). */
+     (each one needs its own random direction/rotation). Above the
+     burst too, so they read as popping out in front of it. */
   .capture-shard {
     position: absolute;
     width: 7px;
     height: 7px;
     pointer-events: none;
-    z-index: 26;
+    z-index: 33;
   }
   /* Both colors now render the same solid glyph (see PIECE_GLYPH's own
      comment) -- white vs. black is purely this CSS. White needs a dark
