@@ -60,6 +60,7 @@
   .files { display: flex; justify-content: space-around; margin-top: 2px; padding-left: 20px; }
 
   .board {
+    position: relative;   /* anchors the absolutely-positioned flying piece during a move */
     display: grid;
     grid-template-columns: repeat(8, 56px);
     grid-template-rows: repeat(8, 56px);
@@ -80,9 +81,38 @@
   .sq.light { background: var(--light-sq); }
   .sq.dark { background: var(--dark-sq); }
   .sq.last-move { background: var(--last-move); }
-  .sq.selected { background: var(--selected) !important; }
+  /* Darkens whichever square color is already there (light or dark),
+     rather than tinting it a different color -- keeps the checkered
+     pattern's own identity while still reading as "this one's picked." */
+  .sq.selected { filter: brightness(0.65); }
   .sq.in-check { box-shadow: inset 0 0 0 4px var(--check-glow); }
   .piece { position: relative; z-index: 2; }
+
+  /* Pop-in when a piece is selected. A real @keyframes animation, not a
+     transition -- render() tears down and rebuilds the whole board on
+     every state change, so there's no "previous state" for a transition
+     to animate from; a freshly-created element just plays this once. */
+  .piece.enlarged { animation: pieceEnlarge 0.15s ease-out forwards; }
+  @keyframes pieceEnlarge {
+    from { transform: scale(1); }
+    to   { transform: scale(1.35); }
+  }
+
+  /* The temporary clone that actually flies between squares during a
+     move -- same technique already used elsewhere in this project
+     (flying meteor/diamond pieces): a single absolutely-positioned
+     element, animated with the Web Animations API, removed once it
+     lands. Positioned relative to .board (see that rule's own comment). */
+  .flying-piece {
+    position: absolute;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 36px;
+    line-height: 1;
+    pointer-events: none;
+    z-index: 30;
+  }
   /* Both colors now render the same solid glyph (see PIECE_GLYPH's own
      comment) -- white vs. black is purely this CSS. White needs a dark
      outline to read against the light square color; black already has
@@ -383,6 +413,7 @@
   let capturedByBlack = [];
   let gameOver = false;
   let pendingPromotion = null;  // {from, to} awaiting a promotion choice
+  let animating = false;        // true while a piece is mid-flight between two squares
 
   const boardEl = document.getElementById('board');
   const statusEl = document.getElementById('status');
@@ -582,7 +613,8 @@
         const piece = board[idx(r, c)];
         if (piece) {
           const span = document.createElement('span');
-          span.className = 'piece ' + (piece.color === 'w' ? 'white-piece' : 'black-piece');
+          const isSelected = selected && selected[0] === r && selected[1] === c;
+          span.className = 'piece ' + (piece.color === 'w' ? 'white-piece' : 'black-piece') + (isSelected ? ' enlarged' : '');
           span.textContent = PIECE_GLYPH[piece.type];
           sq.appendChild(span);
         }
@@ -629,12 +661,12 @@
   // Interaction
   // ==========================================================================
   function onSquareClick(r, c) {
-    if (gameOver || pendingPromotion || !pinBackdrop.hidden) return;
+    if (gameOver || pendingPromotion || !pinBackdrop.hidden || animating) return;
 
     if (selected) {
       const chosen = legalForSelected.find((m) => m.r === r && m.c === c);
       if (chosen) {
-        makeMove(selected, chosen);
+        animateAndMove(selected, chosen);
         return;
       }
 
@@ -660,6 +692,66 @@
       legalForSelected = [];
     }
     render();
+  }
+
+  // Flies a one-off visual clone of the piece from its origin square to
+  // its destination, shrinking from the "selected/enlarged" scale back
+  // down to normal size as it lands. Pixel positions are computed via
+  // getBoundingClientRect relative to .board (which has position:
+  // relative for exactly this) -- same technique already used
+  // elsewhere in this project for its other flying-piece animations.
+  // Returns a Promise that resolves once the flight finishes.
+  function animatePieceFlight(fromRC, toRC, piece) {
+    return new Promise((resolve) => {
+      const boardRect = boardEl.getBoundingClientRect();
+      const fromRect = boardEl.children[idx(fromRC.r, fromRC.c)].getBoundingClientRect();
+      const toRect = boardEl.children[idx(toRC.r, toRC.c)].getBoundingClientRect();
+
+      const startX = fromRect.left - boardRect.left;
+      const startY = fromRect.top - boardRect.top;
+      const dx = toRect.left - fromRect.left;
+      const dy = toRect.top - fromRect.top;
+
+      const flying = document.createElement('span');
+      flying.className = 'flying-piece ' + (piece.color === 'w' ? 'white-piece' : 'black-piece');
+      flying.textContent = PIECE_GLYPH[piece.type];
+      flying.style.left = startX + 'px';
+      flying.style.top = startY + 'px';
+      flying.style.width = fromRect.width + 'px';
+      flying.style.height = fromRect.height + 'px';
+      boardEl.appendChild(flying);
+
+      const anim = flying.animate(
+        [
+          { transform: 'translate(0px, 0px) scale(1.35)', offset: 0 },
+          { transform: `translate(${dx}px, ${dy}px) scale(1)`, offset: 1 },
+        ],
+        { duration: 260, easing: 'ease-in-out', fill: 'forwards' }
+      );
+      anim.finished.then(() => {
+        flying.remove();
+        resolve();
+      });
+    });
+  }
+
+  // Click-to-move's entry point once a legal destination is chosen:
+  // hide the static (already-enlarged) piece on its origin square so
+  // it doesn't visually double up with the flying clone, run the
+  // flight, then hand off to the real move logic (which may itself
+  // detour into the promotion picker before anything actually changes
+  // on the board) once the piece has visually arrived.
+  async function animateAndMove(fromRC, chosen) {
+    animating = true;
+    const piece = board[idx(fromRC[0], fromRC[1])];
+    const originSq = boardEl.children[idx(fromRC[0], fromRC[1])];
+    const originPieceEl = originSq.querySelector('.piece');
+    if (originPieceEl) originPieceEl.style.visibility = 'hidden';
+
+    await animatePieceFlight({ r: fromRC[0], c: fromRC[1] }, chosen, piece);
+
+    animating = false;
+    makeMove(fromRC, chosen);
   }
 
   function makeMove(from, to) {
@@ -753,6 +845,7 @@
     capturedByBlack = [];
     gameOver = false;
     pendingPromotion = null;
+    animating = false;
     promoBackdrop.hidden = true;
     pinBackdrop.hidden = true;
     statusEl.textContent = 'White to move';
