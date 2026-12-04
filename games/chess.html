@@ -1195,44 +1195,55 @@
     );
     setTimeout(() => facepalm.remove(), 2400);
 
-    // Flies fully across, exiting past both edges -- the crow's own
-    // starting/ending X positions sit outside the board on purpose,
-    // so it visibly enters and leaves rather than popping in mid-air.
-    const flyY = boardRect.height * 0.3;
-    const startX = -60, endX = boardRect.width + 60;
+    // Flies across the WHOLE SCREEN, not just the board's own width --
+    // appended to the page body with position:fixed (overriding .crow's own
+    // position:absolute via inline style, which always wins regardless
+    // of stylesheet specificity) so its coordinates are relative to the
+    // VIEWPORT directly, and window.innerWidth is the real travel span
+    // no matter where the board happens to sit on the page. Vertically
+    // it still flies roughly level with the board, just starting and
+    // ending fully off either edge of the actual screen.
+    const flyY = boardRect.top + boardRect.height * 0.3;
+    const startX = -60, endX = window.innerWidth + 60;
+    // Same rough speed as before (px/ms), just applied to a much longer
+    // distance now -- a fixed duration would either crawl on a wide
+    // desktop screen or zip by instantly on a narrow one.
+    const duration = (endX - startX) / 0.35;
 
     const crow = document.createElement('div');
     crow.className = 'crow';
     crow.textContent = '🐦‍⬛';   // the "black bird" ZWJ sequence -- Unicode's own crow
+    crow.style.position = 'fixed';
     crow.style.left = '0px';
     crow.style.top = flyY + 'px';
-    confettiLayerEl.appendChild(crow);
+    document.body.appendChild(crow);
     crow.animate(
       [
         { transform: `translateX(${startX}px) scaleX(-1)`, offset: 0 },
         { transform: `translateX(${endX}px) scaleX(-1)`, offset: 1 },
       ],
-      { duration: 1700, easing: 'linear', fill: 'forwards' }
+      { duration, easing: 'linear', fill: 'forwards' }
     ).finished.then(() => crow.remove());
 
     // Trails a short, fixed distance behind the crow's own path the
     // whole flight -- its own animation starts a little later (delay)
     // and covers the same ground, so it visibly lags rather than
-    // tracking the crow exactly.
+    // tracking the crow exactly. Same fixed-to-the-viewport treatment.
     const dots = document.createElement('div');
     dots.className = 'crow-ellipsis';
     dots.textContent = '···';
+    dots.style.position = 'fixed';
     dots.style.left = '0px';
     dots.style.top = (flyY + 20) + 'px';
-    confettiLayerEl.appendChild(dots);
+    document.body.appendChild(dots);
     dots.animate(
       [
         { transform: `translateX(${startX - 44}px)`, opacity: 0, offset: 0 },
-        { transform: `translateX(${startX - 4}px)`, opacity: 1, offset: 0.12 },
-        { transform: `translateX(${endX - 44}px)`, opacity: 1, offset: 0.9 },
+        { transform: `translateX(${startX - 4}px)`, opacity: 1, offset: 0.08 },
+        { transform: `translateX(${endX - 44}px)`, opacity: 1, offset: 0.92 },
         { transform: `translateX(${endX - 4}px)`, opacity: 0, offset: 1 },
       ],
-      { duration: 1700, delay: 150, easing: 'linear', fill: 'forwards' }
+      { duration, delay: 150, easing: 'linear', fill: 'forwards' }
     ).finished.then(() => dots.remove());
   }
 
