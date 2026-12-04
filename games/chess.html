@@ -82,8 +82,22 @@
   .sq.last-move { background: var(--last-move); }
   .sq.selected { background: var(--selected) !important; }
   .sq.in-check { box-shadow: inset 0 0 0 4px var(--check-glow); }
-  .sq .piece { position: relative; z-index: 2; filter: drop-shadow(0 1px 1px rgba(0,0,0,0.35)); }
-  .sq .piece.black-piece { filter: drop-shadow(0 1px 1px rgba(0,0,0,0.6)) drop-shadow(0 0 1px #fff); }
+  .piece { position: relative; z-index: 2; }
+  /* Both colors now render the same solid glyph (see PIECE_GLYPH's own
+     comment) -- white vs. black is purely this CSS. White needs a dark
+     outline to read against the light square color; black already has
+     enough natural contrast and only needs a soft lift. */
+  .piece.white-piece {
+    color: #fbf8f1;
+    text-shadow:
+      -1.2px -1.2px 0 #2b2420, 1.2px -1.2px 0 #2b2420,
+      -1.2px  1.2px 0 #2b2420, 1.2px  1.2px 0 #2b2420,
+      0 1px 2px rgba(0,0,0,0.3);
+  }
+  .piece.black-piece {
+    color: #1a1512;
+    filter: drop-shadow(0 1px 1px rgba(0,0,0,0.45));
+  }
 
   .sq .legal-dot {
     position: absolute;
@@ -252,10 +266,16 @@
   const idx = (r, c) => r * 8 + c;
   const inBounds = (r, c) => r >= 0 && r < 8 && c >= 0 && c < 8;
 
-  const PIECE_GLYPH = {
-    w: { K: '♔', Q: '♕', R: '♖', B: '♗', N: '♘', P: '♙' },
-    b: { K: '♚', Q: '♛', R: '♜', B: '♝', N: '♞', P: '♟' },
-  };
+  // One glyph set, not split by color -- Unicode's "white piece" code
+  // points (U+2654-2659) are drawn by most fonts as hollow OUTLINES
+  // with no fill at all, so a white piece rendered with them just shows
+  // whatever's behind it through the middle (reading as "transparent,"
+  // not white). The "black piece" code points (U+265A-265F) are solid
+  // silhouettes in effectively every font. Using those same solid
+  // glyphs for BOTH colors and doing the white/black distinction
+  // entirely in CSS (color + a dark outline for contrast) sidesteps the
+  // font-rendering quirk rather than fighting it.
+  const PIECE_GLYPH = { K: '♚', Q: '♛', R: '♜', B: '♝', N: '♞', P: '♟' };
 
   function newBoard() {
     const b = Array(64).fill(null);
@@ -562,8 +582,8 @@
         const piece = board[idx(r, c)];
         if (piece) {
           const span = document.createElement('span');
-          span.className = 'piece' + (piece.color === 'b' ? ' black-piece' : '');
-          span.textContent = PIECE_GLYPH[piece.color][piece.type];
+          span.className = 'piece ' + (piece.color === 'w' ? 'white-piece' : 'black-piece');
+          span.textContent = PIECE_GLYPH[piece.type];
           sq.appendChild(span);
         }
 
@@ -587,9 +607,22 @@
     renderCaptured();
   }
 
+  function renderCapturedRow(el, types, colorClass) {
+    el.innerHTML = '';
+    for (const t of types) {
+      const span = document.createElement('span');
+      span.className = 'piece ' + colorClass;
+      span.textContent = PIECE_GLYPH[t];
+      el.appendChild(span);
+    }
+  }
+
   function renderCaptured() {
-    capturedByWhiteEl.innerHTML = capturedByWhite.map((t) => PIECE_GLYPH.b[t]).join('');
-    capturedByBlackEl.innerHTML = capturedByBlack.map((t) => PIECE_GLYPH.w[t]).join('');
+    // What white captured were BLACK pieces -> rendered in black's
+    // color, and vice versa -- same solid-glyph-plus-CSS-color scheme
+    // as the board itself (see PIECE_GLYPH's own comment for why).
+    renderCapturedRow(capturedByWhiteEl, capturedByWhite, 'black-piece');
+    renderCapturedRow(capturedByBlackEl, capturedByBlack, 'white-piece');
   }
 
   // ==========================================================================
@@ -646,7 +679,8 @@
     promoChoices.innerHTML = '';
     for (const t of ['Q', 'R', 'B', 'N']) {
       const btn = document.createElement('button');
-      btn.textContent = PIECE_GLYPH[color][t];
+      btn.className = 'piece ' + (color === 'w' ? 'white-piece' : 'black-piece');
+      btn.textContent = PIECE_GLYPH[t];
       btn.addEventListener('click', () => {
         promoBackdrop.hidden = true;
         finishMove(pendingPromotion.from, pendingPromotion.to, t);
