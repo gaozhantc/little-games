@@ -181,6 +181,40 @@
     pointer-events: none;
     z-index: 33;
   }
+
+  /* Stalemate's own gag, played once via playStalemateGag(). The
+     facepalm sits just outside the board on the right (left:
+     calc(100% + ...) against confetti-layer's own box, which lines up
+     exactly with .board's -- see confetti-layer's own setup) --
+     2.5 squares (56px each = 140px) wide and tall, popping in with a
+     little bounce via its own animate() call, not this stylesheet. */
+  .facepalm {
+    position: absolute;
+    left: calc(100% + 16px);
+    top: 50%;
+    font-size: 140px;
+    line-height: 1;
+    pointer-events: none;
+    z-index: 40;
+  }
+  /* Pawn-sized -- 36px matches every piece's own font-size on this
+     board (nothing here differentiates piece sizes by type at all). */
+  .crow {
+    position: absolute;
+    font-size: 36px;
+    line-height: 1;
+    pointer-events: none;
+    z-index: 40;
+  }
+  .crow-ellipsis {
+    position: absolute;
+    font-size: 20px;
+    font-weight: 700;
+    letter-spacing: 1px;
+    color: var(--ink-soft);
+    pointer-events: none;
+    z-index: 39;
+  }
   /* Both colors now render the same solid glyph (see PIECE_GLYPH's own
      comment) -- white vs. black is purely this CSS. White needs a dark
      outline to read against the light square color; black already has
@@ -1090,6 +1124,8 @@
         // render() won't run again once gameOver blocks further clicks.
         boardEl.children[idx(kr, kc)].classList.add('win');
         celebrate();
+      } else {
+        playStalemateGag();
       }
       return;
     }
@@ -1134,6 +1170,70 @@
     });
 
     setTimeout(() => { confettiLayerEl.innerHTML = ''; }, 1600);
+  }
+
+  // ---- Stalemate's own gag, played once instead of celebrate() when
+  // the game ends with no legal moves but NOT in check. A facepalm
+  // pops up beside the board, and a pawn-sized crow flies straight
+  // across it with "..." trailing a short distance behind -- the
+  // board's own awkward-silence reaction to a drawn-out draw. ----
+  function playStalemateGag() {
+    confettiLayerEl.innerHTML = '';
+    const boardRect = boardEl.getBoundingClientRect();
+
+    const facepalm = document.createElement('div');
+    facepalm.className = 'facepalm';
+    facepalm.textContent = '🤦';
+    confettiLayerEl.appendChild(facepalm);
+    facepalm.animate(
+      [
+        { transform: 'translateY(-50%) scale(0) rotate(-10deg)', opacity: 0, offset: 0 },
+        { transform: 'translateY(-50%) scale(1.15) rotate(4deg)', opacity: 1, offset: 0.6 },
+        { transform: 'translateY(-50%) scale(1) rotate(0deg)', opacity: 1, offset: 1 },
+      ],
+      { duration: 600, easing: 'ease-out', fill: 'forwards' }
+    );
+    setTimeout(() => facepalm.remove(), 2400);
+
+    // Flies fully across, exiting past both edges -- the crow's own
+    // starting/ending X positions sit outside the board on purpose,
+    // so it visibly enters and leaves rather than popping in mid-air.
+    const flyY = boardRect.height * 0.3;
+    const startX = -60, endX = boardRect.width + 60;
+
+    const crow = document.createElement('div');
+    crow.className = 'crow';
+    crow.textContent = '🐦‍⬛';   // the "black bird" ZWJ sequence -- Unicode's own crow
+    crow.style.left = '0px';
+    crow.style.top = flyY + 'px';
+    confettiLayerEl.appendChild(crow);
+    crow.animate(
+      [
+        { transform: `translateX(${startX}px) scaleX(-1)`, offset: 0 },
+        { transform: `translateX(${endX}px) scaleX(-1)`, offset: 1 },
+      ],
+      { duration: 1700, easing: 'linear', fill: 'forwards' }
+    ).finished.then(() => crow.remove());
+
+    // Trails a short, fixed distance behind the crow's own path the
+    // whole flight -- its own animation starts a little later (delay)
+    // and covers the same ground, so it visibly lags rather than
+    // tracking the crow exactly.
+    const dots = document.createElement('div');
+    dots.className = 'crow-ellipsis';
+    dots.textContent = '···';
+    dots.style.left = '0px';
+    dots.style.top = (flyY + 20) + 'px';
+    confettiLayerEl.appendChild(dots);
+    dots.animate(
+      [
+        { transform: `translateX(${startX - 44}px)`, opacity: 0, offset: 0 },
+        { transform: `translateX(${startX - 4}px)`, opacity: 1, offset: 0.12 },
+        { transform: `translateX(${endX - 44}px)`, opacity: 1, offset: 0.9 },
+        { transform: `translateX(${endX - 4}px)`, opacity: 0, offset: 1 },
+      ],
+      { duration: 1700, delay: 150, easing: 'linear', fill: 'forwards' }
+    ).finished.then(() => dots.remove());
   }
 
   function reset() {
