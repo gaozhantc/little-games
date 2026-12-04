@@ -190,10 +190,9 @@
   }
   #resetBtn:hover { opacity: 0.9; }
 
-  .captured-row { display: flex; gap: 10px; font-size: 20px; min-height: 28px; }
-  .captured-row .side { display: flex; gap: 2px; }
-  .captured-label { font-size: 11px; color: var(--ink-soft); align-self: center; }
-  .captured-points { font-size: 12px; font-weight: 600; color: var(--accent); align-self: center; }
+  .captured-row { display: flex; gap: 8px; align-items: baseline; }
+  .captured-label { font-size: 12px; color: var(--ink-soft); }
+  .captured-points { font-size: 16px; font-weight: 700; color: var(--accent); }
 
   /* ---------- Promotion picker ---------- */
   .promo-backdrop {
@@ -297,12 +296,10 @@
 
   <div class="captured-row">
     <span class="captured-label">White captured:</span>
-    <div class="side" id="capturedByWhite"></div>
     <span class="captured-points" id="pointsByWhite"></span>
   </div>
   <div class="captured-row">
     <span class="captured-label">Black captured:</span>
-    <div class="side" id="capturedByBlack"></div>
     <span class="captured-points" id="pointsByBlack"></span>
   </div>
 
@@ -473,8 +470,6 @@
   const boardEl = document.getElementById('board');
   const confettiLayerEl = document.getElementById('confettiLayer');
   const statusEl = document.getElementById('status');
-  const capturedByWhiteEl = document.getElementById('capturedByWhite');
-  const capturedByBlackEl = document.getElementById('capturedByBlack');
   const pointsByWhiteEl = document.getElementById('pointsByWhite');
   const pointsByBlackEl = document.getElementById('pointsByBlack');
   const promoBackdrop = document.getElementById('promoBackdrop');
@@ -697,24 +692,12 @@
     renderCaptured();
   }
 
-  function renderCapturedRow(el, types, colorClass) {
-    el.innerHTML = '';
-    for (const t of types) {
-      const span = document.createElement('span');
-      span.className = 'piece ' + colorClass;
-      span.textContent = PIECE_GLYPH[t];
-      el.appendChild(span);
-    }
-  }
-
   function renderCaptured() {
-    // What white captured were BLACK pieces -> rendered in black's
-    // color, and vice versa -- same solid-glyph-plus-CSS-color scheme
-    // as the board itself (see PIECE_GLYPH's own comment for why).
-    renderCapturedRow(capturedByWhiteEl, capturedByWhite, 'black-piece');
-    renderCapturedRow(capturedByBlackEl, capturedByBlack, 'white-piece');
-    pointsByWhiteEl.textContent = `(${totalPoints(capturedByWhite)} pts)`;
-    pointsByBlackEl.textContent = `(${totalPoints(capturedByBlack)} pts)`;
+    // Just the point total per side, not which pieces specifically --
+    // capturedByWhite/Black (the underlying type lists) still get
+    // populated on every capture; only the display was simplified.
+    pointsByWhiteEl.textContent = totalPoints(capturedByWhite);
+    pointsByBlackEl.textContent = totalPoints(capturedByBlack);
   }
 
   // ==========================================================================
