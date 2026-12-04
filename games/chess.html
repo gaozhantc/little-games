@@ -506,6 +506,27 @@
 
   const boardEl = document.getElementById('board');
   const confettiLayerEl = document.getElementById('confettiLayer');
+
+  // boardEl.getBoundingClientRect() reports .board's BORDER box -- it
+  // has its own 2px border -- but CSS positions an absolutely-
+  // positioned CHILD of .board relative to .board's PADDING box
+  // (inside that border), not its border box. Every manual position
+  // calculation below (the flying piece, the capture burst, the
+  // shards) was computing offsets as "square's rect minus
+  // boardRect.left/top" directly, which put everything consistently
+  // 2px off in both directions -- exactly the "slightly misaligned"
+  // symptom, and specifically only on these overlay elements, since
+  // real in-grid pieces are positioned by the grid layout itself, not
+  // this math. Computed once, used everywhere that needs a true
+  // board-relative origin instead of raw getBoundingClientRect().
+  function boardOrigin() {
+    const rect = boardEl.getBoundingClientRect();
+    const style = getComputedStyle(boardEl);
+    return {
+      x: rect.left + (parseFloat(style.borderLeftWidth) || 0),
+      y: rect.top + (parseFloat(style.borderTopWidth) || 0),
+    };
+  }
   const statusEl = document.getElementById('status');
   const pointsByWhiteEl = document.getElementById('pointsByWhite');
   const pointsByBlackEl = document.getElementById('pointsByBlack');
@@ -783,12 +804,16 @@
   // Returns a Promise that resolves once the flight finishes.
   function animatePieceFlight(fromRC, toRC, piece, isCapture) {
     return new Promise((resolve) => {
-      const boardRect = boardEl.getBoundingClientRect();
+      const origin = boardOrigin();
       const fromRect = boardEl.children[idx(fromRC.r, fromRC.c)].getBoundingClientRect();
       const toRect = boardEl.children[idx(toRC.r, toRC.c)].getBoundingClientRect();
 
-      const startX = fromRect.left - boardRect.left;
-      const startY = fromRect.top - boardRect.top;
+      const startX = fromRect.left - origin.x;
+      const startY = fromRect.top - origin.y;
+      // dx/dy are a delta between two squares' own rects -- the board's
+      // border offset cancels out in a subtraction like that either
+      // way, so these were never actually affected by the bug above;
+      // only the ABSOLUTE starting position (startX/startY) was.
       const dx = toRect.left - fromRect.left;
       const dy = toRect.top - fromRect.top;
 
@@ -853,26 +878,26 @@
   // the captured piece's own square exactly, then scaled slightly past
   // its own edges while fading, via the captureBurst keyframes above.
   function playCaptureBurst(square) {
-    const boardRect = boardEl.getBoundingClientRect();
+    const origin = boardOrigin();
     const sqRect = boardEl.children[idx(square.r, square.c)].getBoundingClientRect();
 
     const burst = document.createElement('div');
     burst.className = 'capture-burst playing';
-    burst.style.left = (sqRect.left - boardRect.left) + 'px';
-    burst.style.top = (sqRect.top - boardRect.top) + 'px';
+    burst.style.left = (sqRect.left - origin.x) + 'px';
+    burst.style.top = (sqRect.top - origin.y) + 'px';
     burst.style.width = sqRect.width + 'px';
     burst.style.height = sqRect.height + 'px';
     boardEl.appendChild(burst);
     burst.addEventListener('animationend', () => burst.remove());
 
-    spawnCaptureShards(square, boardRect, sqRect);
+    spawnCaptureShards(square, origin, sqRect);
   }
 
   const SHARD_COLORS = ['#ffdd8c', '#ff8c1e', '#d9622b', '#c0392b'];
 
-  function spawnCaptureShards(square, boardRect, sqRect) {
-    const centerX = sqRect.left - boardRect.left + sqRect.width / 2;
-    const centerY = sqRect.top - boardRect.top + sqRect.height / 2;
+  function spawnCaptureShards(square, origin, sqRect) {
+    const centerX = sqRect.left - origin.x + sqRect.width / 2;
+    const centerY = sqRect.top - origin.y + sqRect.height / 2;
 
     for (let i = 0; i < 9; i++) {
       const angle = (i / 9) * Math.PI * 2 + (Math.random() * 0.5 - 0.25);
