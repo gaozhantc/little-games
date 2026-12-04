@@ -146,6 +146,24 @@
     pointer-events: none;
     z-index: 30;
   }
+
+  /* Plays right where a captured piece was standing, timed to the
+     capturing piece's arrival. Sized to exactly match that one square,
+     then scaled up a little past its own edges -- "extends outward a
+     tiny bit from the box" -- while fading out, rather than a glow that
+     stays contained within the square. */
+  .capture-burst {
+    position: absolute;
+    border-radius: 6px;
+    pointer-events: none;
+    z-index: 25;
+    background: radial-gradient(circle, rgba(217, 98, 43, 0.6) 0%, rgba(217, 98, 43, 0) 72%);
+  }
+  .capture-burst.playing { animation: captureBurst 0.35s ease-out forwards; }
+  @keyframes captureBurst {
+    0%   { transform: scale(0.85); opacity: 1; }
+    100% { transform: scale(1.4); opacity: 0; }
+  }
   /* Both colors now render the same solid glyph (see PIECE_GLYPH's own
      comment) -- white vs. black is purely this CSS. White needs a dark
      outline to read against the light square color; black already has
@@ -782,6 +800,36 @@
     });
   }
 
+  function wait(ms) { return new Promise((resolve) => setTimeout(resolve, ms)); }
+
+  // Where does `chosen` actually capture a piece, if anywhere? Needs
+  // its own check rather than just "is the destination occupied" --
+  // en passant is the one move where the captured pawn does NOT sit on
+  // the destination square at all, but on the mover's own row, at the
+  // destination's column. Must be called BEFORE the move is applied
+  // (reads `board` as it stands right now).
+  function capturedSquareFor(fromRC, chosen) {
+    if (chosen.isEnPassant) return { r: fromRC[0], c: chosen.c };
+    return board[idx(chosen.r, chosen.c)] ? { r: chosen.r, c: chosen.c } : null;
+  }
+
+  // The capture explosion itself -- a temporary element sized to match
+  // the captured piece's own square exactly, then scaled slightly past
+  // its own edges while fading, via the captureBurst keyframes above.
+  function playCaptureBurst(square) {
+    const boardRect = boardEl.getBoundingClientRect();
+    const sqRect = boardEl.children[idx(square.r, square.c)].getBoundingClientRect();
+
+    const burst = document.createElement('div');
+    burst.className = 'capture-burst playing';
+    burst.style.left = (sqRect.left - boardRect.left) + 'px';
+    burst.style.top = (sqRect.top - boardRect.top) + 'px';
+    burst.style.width = sqRect.width + 'px';
+    burst.style.height = sqRect.height + 'px';
+    boardEl.appendChild(burst);
+    burst.addEventListener('animationend', () => burst.remove());
+  }
+
   // Click-to-move's entry point once a legal destination is chosen:
   // hide the static (already-enlarged) piece on its origin square so
   // it doesn't visually double up with the flying clone, run the
@@ -791,11 +839,22 @@
   async function animateAndMove(fromRC, chosen) {
     animating = true;
     const piece = board[idx(fromRC[0], fromRC[1])];
+    // Must be read BEFORE anything moves -- capturedSquareFor looks at
+    // the board as it stands right now to decide what (if anything)
+    // this move is about to capture, and where that piece actually is
+    // (not always the destination square -- see en passant's own note).
+    const capturedAt = capturedSquareFor(fromRC, chosen);
+
     const originSq = boardEl.children[idx(fromRC[0], fromRC[1])];
     const originPieceEl = originSq.querySelector('.piece');
     if (originPieceEl) originPieceEl.style.visibility = 'hidden';
 
     await animatePieceFlight({ r: fromRC[0], c: fromRC[1] }, chosen, piece);
+
+    if (capturedAt) {
+      playCaptureBurst(capturedAt);
+      await wait(180);   // let the burst actually register before the board snaps to its post-capture state
+    }
 
     animating = false;
     makeMove(fromRC, chosen);
