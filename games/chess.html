@@ -193,6 +193,7 @@
   .captured-row { display: flex; gap: 10px; font-size: 20px; min-height: 28px; }
   .captured-row .side { display: flex; gap: 2px; }
   .captured-label { font-size: 11px; color: var(--ink-soft); align-self: center; }
+  .captured-points { font-size: 12px; font-weight: 600; color: var(--accent); align-self: center; }
 
   /* ---------- Promotion picker ---------- */
   .promo-backdrop {
@@ -297,10 +298,12 @@
   <div class="captured-row">
     <span class="captured-label">White captured:</span>
     <div class="side" id="capturedByWhite"></div>
+    <span class="captured-points" id="pointsByWhite"></span>
   </div>
   <div class="captured-row">
     <span class="captured-label">Black captured:</span>
     <div class="side" id="capturedByBlack"></div>
+    <span class="captured-points" id="pointsByBlack"></span>
   </div>
 
   <button type="button" id="resetBtn">New game</button>
@@ -348,6 +351,16 @@
   // entirely in CSS (color + a dark outline for contrast) sidesteps the
   // font-rendering quirk rather than fighting it.
   const PIECE_GLYPH = { K: '♚', Q: '♛', R: '♜', B: '♝', N: '♞', P: '♟' };
+
+  // Standard chess material values -- the classic textbook set, not a
+  // computer-engine's finer-grained evaluation. No entry for K: a king
+  // is never actually captured under normal rules (the game ends at
+  // checkmate first), so it should never appear in a captured list at
+  // all; totalPoints() below falls back to 0 for it defensively anyway.
+  const PIECE_VALUE = { P: 1, N: 3, B: 3, R: 5, Q: 9 };
+  function totalPoints(types) {
+    return types.reduce((sum, t) => sum + (PIECE_VALUE[t] || 0), 0);
+  }
 
   function newBoard() {
     const b = Array(64).fill(null);
@@ -462,6 +475,8 @@
   const statusEl = document.getElementById('status');
   const capturedByWhiteEl = document.getElementById('capturedByWhite');
   const capturedByBlackEl = document.getElementById('capturedByBlack');
+  const pointsByWhiteEl = document.getElementById('pointsByWhite');
+  const pointsByBlackEl = document.getElementById('pointsByBlack');
   const promoBackdrop = document.getElementById('promoBackdrop');
   const promoChoices = document.getElementById('promoChoices');
   const pinBackdrop = document.getElementById('pinBackdrop');
@@ -698,6 +713,8 @@
     // as the board itself (see PIECE_GLYPH's own comment for why).
     renderCapturedRow(capturedByWhiteEl, capturedByWhite, 'black-piece');
     renderCapturedRow(capturedByBlackEl, capturedByBlack, 'white-piece');
+    pointsByWhiteEl.textContent = `(${totalPoints(capturedByWhite)} pts)`;
+    pointsByBlackEl.textContent = `(${totalPoints(capturedByBlack)} pts)`;
   }
 
   // ==========================================================================
