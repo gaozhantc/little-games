@@ -153,6 +153,43 @@
   }
   .promo-choices button:hover { background: var(--selected); }
 
+  /* Pin-warning modal: same backdrop/box shape as the promotion picker,
+     reused for consistency. Same specificity tie applies here too -- see
+     the .promo-backdrop[hidden] comment above, same fix required. */
+  .msg-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.35);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 50;
+  }
+  .msg-backdrop[hidden] { display: none; }
+  .msg-box {
+    background: var(--panel);
+    border-radius: 14px;
+    padding: 20px 24px;
+    max-width: 280px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+    text-align: center;
+  }
+  .msg-box p { margin: 0; font-size: 14px; font-weight: 600; color: var(--ink); }
+  .msg-box button {
+    background: var(--accent);
+    color: #fff;
+    border: none;
+    padding: 8px 20px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+  }
+  .msg-box button:hover { opacity: 0.9; }
+
   .rules { color: var(--ink-soft); font-size: 12px; text-align: center; max-width: 420px; line-height: 1.55; }
 </style>
 </head>
@@ -191,6 +228,16 @@
   <div class="promo-box">
     <p>Promote to:</p>
     <div class="promo-choices" id="promoChoices"></div>
+  </div>
+</div>
+
+<!-- Shown only when you try to move a piece that's pinned to your own
+     king -- the attempted move is rejected and the piece stays
+     selected, so you can try a different, actually-legal square next. -->
+<div class="msg-backdrop" id="pinBackdrop" hidden>
+  <div class="msg-box">
+    <p>That piece is shielding your king! It cannot move!</p>
+    <button type="button" id="pinOkBtn">OK</button>
   </div>
 </div>
 
@@ -283,6 +330,25 @@
     return null;
   }
 
+  // A piece is PINNED (shielding its own king) if: the king is NOT
+  // currently in check, but temporarily removing this one piece from
+  // the board would expose the king to a slider's attack. Deliberately
+  // returns false if the king is ALREADY in check for some unrelated
+  // reason -- that's a different situation from a genuine pin, even
+  // though both end up restricting this piece's moves. Verified in
+  // Python first: a real rook-line pin, a real diagonal/bishop-style
+  // pin, and an unrelated piece elsewhere on the board all come out
+  // correctly (true, true, false respectively).
+  function isPinned(bd, r, c) {
+    const piece = bd[idx(r, c)];
+    if (!piece) return false;
+    const [kr, kc] = findKing(bd, piece.color);
+    if (isSquareAttacked(bd, kr, kc, opp(piece.color))) return false;
+    const test = bd.slice();
+    test[idx(r, c)] = null;
+    return isSquareAttacked(test, kr, kc, opp(piece.color));
+  }
+
   // ==========================================================================
   // Game state
   // ==========================================================================
@@ -304,6 +370,8 @@
   const capturedByBlackEl = document.getElementById('capturedByBlack');
   const promoBackdrop = document.getElementById('promoBackdrop');
   const promoChoices = document.getElementById('promoChoices');
+  const pinBackdrop = document.getElementById('pinBackdrop');
+  document.getElementById('pinOkBtn').addEventListener('click', () => { pinBackdrop.hidden = true; });
 
   // ---- rank/file labels (drawn once, outside the main render loop) ----
   function initLabels() {
@@ -528,12 +596,24 @@
   // Interaction
   // ==========================================================================
   function onSquareClick(r, c) {
-    if (gameOver || pendingPromotion) return;
+    if (gameOver || pendingPromotion || !pinBackdrop.hidden) return;
 
     if (selected) {
       const chosen = legalForSelected.find((m) => m.r === r && m.c === c);
       if (chosen) {
         makeMove(selected, chosen);
+        return;
+      }
+
+      // Not a legal destination -- but if it's a move this piece could
+      // normally make (ignoring king safety) AND the piece is pinned,
+      // that's specifically why it's blocked. Show that explicitly
+      // rather than silently falling through to reselect/deselect, and
+      // keep the piece selected so the player can try a legal square
+      // along the pin line next, without having to click it again.
+      const wasPseudoLegal = pseudoMoves(board, selected[0], selected[1]).some((m) => m.r === r && m.c === c);
+      if (wasPseudoLegal && isPinned(board, selected[0], selected[1])) {
+        pinBackdrop.hidden = false;
         return;
       }
     }
@@ -640,6 +720,7 @@
     gameOver = false;
     pendingPromotion = null;
     promoBackdrop.hidden = true;
+    pinBackdrop.hidden = true;
     statusEl.textContent = 'White to move';
     render();
   }
