@@ -100,6 +100,31 @@
     pointer-events: none;
   }
 
+  /* Persistent, no background tint (unlike the lock) -- a webbed cell's
+     mark, if it has one, should stay clearly visible underneath; this is
+     a temporary restriction, not a permanent one like a lock. The
+     "growing" variant (added only during spiderStrike(), see the script)
+     plays its entrance once; the plain persistent version render() draws
+     afterward has no animation, so it doesn't replay on every render(). */
+  .web-overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 72px;
+    pointer-events: none;
+    opacity: 0.9;
+  }
+  .web-overlay.growing { animation: webGrow 0.5s ease-out; }
+  @keyframes webGrow {
+    0%   { transform: scale(0); opacity: 0; }
+    70%  { transform: scale(1.3); opacity: 1; }
+    100% { transform: scale(1); opacity: 0.9; }
+  }
+
+  .spider { position: absolute; font-size: 56px; width: 56px; height: 56px; line-height: 56px; text-align: center; z-index: 10; }
+
   .confetti-layer {
     position: absolute;
     inset: 0;
@@ -114,7 +139,8 @@
     border-radius: 2px;
   }
 
-  .meteor { position: absolute; font-size: 48px; width: 48px; height: 48px; line-height: 48px; text-align: center; z-index: 10; }
+  .meteor { position: absolute; font-size: 80px; width: 80px; height: 80px; line-height: 80px; text-align: center; z-index: 10; }
+  .flying-diamond { position: absolute; font-size: 32px; width: 32px; height: 32px; line-height: 32px; text-align: center; z-index: 15; pointer-events: none; }
 
   /* A different, destructive animation from the golden win-explosion —
      a hot red/orange flash as the cell gets wiped, not a celebration.
@@ -127,6 +153,17 @@
     30%  { transform: scale(2.1) rotate(8deg); box-shadow: 0 0 60px 30px rgba(192, 57, 43, 0.7); background: #3a1f1a; color: #ffdcd0; opacity: 1; }
     60%  { transform: scale(1.1) rotate(2deg); box-shadow: 0 0 20px 8px rgba(192, 57, 43, 0.4); background: #3a1f1a; color: #ffdcd0; opacity: 1; }
     100% { transform: scale(0.05) rotate(-15deg); opacity: 0; }
+  }
+
+  /* The diamond mechanic's own explosion -- same burst/hold/shrink shape
+     as the meteor's, but black and light blue instead of red, so the two
+     mechanics are visually distinguishable at a glance. */
+  .cell.diamond-hit { animation: diamondExplode 0.7s ease-in forwards; z-index: 20; }
+  @keyframes diamondExplode {
+    0%   { transform: scale(1) rotate(0deg); box-shadow: none; opacity: 1; }
+    30%  { transform: scale(2.1) rotate(-8deg); box-shadow: 0 0 60px 30px rgba(135, 206, 250, 0.75); background: #060a0e; color: #cdeeff; opacity: 1; }
+    60%  { transform: scale(1.1) rotate(-2deg); box-shadow: 0 0 20px 8px rgba(135, 206, 250, 0.45); background: #060a0e; color: #cdeeff; opacity: 1; }
+    100% { transform: scale(0.05) rotate(15deg); opacity: 0; }
   }
 
   #resetBtn {
@@ -171,8 +208,22 @@
   #meteorModeToggle.on .dot { background: #2ecc71; }
   #meteorModeToggle:hover { background: #f3eee5; }
 
-  .rules { color: var(--ink-soft); font-size: 12.5px; text-align: center; max-width: 360px; line-height: 1.6; }
+  #rulesWrap { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+  .rules { color: var(--ink-soft); font-size: 12.5px; text-align: center; max-width: 360px; line-height: 1.6; margin: 0; }
   .rules b { color: var(--ink); }
+
+  /* Only appears once you've actually encountered both the outer-box and
+     meteor mechanics -- see markMechanicUsed() in the script. */
+  #hideRulesBtn {
+    background: none;
+    border: 1px solid var(--border);
+    color: var(--ink-soft);
+    padding: 4px 14px;
+    border-radius: 14px;
+    font-size: 11.5px;
+    cursor: pointer;
+  }
+  #hideRulesBtn:hover { background: #f3eee5; }
 </style>
 </head>
 <body>
@@ -192,14 +243,22 @@
   </div>
 
   <button type="button" id="resetBtn">New game</button>
-  <p class="rules">
-    The board is bigger than it looks — the invisible squares around the edge are real and playable, with the exact same rules as the visible center.
-    <b>Steal rule:</b> click an opponent's square to steal it instead of playing an empty one — but a stolen square locks forever (translucent lock) and can never change hands again.
-    <b>Cooldown:</b> you can't steal twice in a row on your own consecutive turns — if you just stole, your next move has to be a normal placement.
-    <b>Traditional rule:</b> 3 in a row anywhere on the board — horizontal, vertical, or diagonal — wins outright.
-    <b>An L-shape</b> — a bent corner of 3 of your own marks, not a straight line — calls down a meteor instead, wiping out those 3 squares plus two random squares the opponent had played.
-    If neither player has a legal move left and nobody's won, it's a draw.
-  </p>
+
+  <div id="rulesWrap">
+    <p class="rules">
+      The board is bigger than it looks — the invisible squares around the edge are real and playable, with the exact same rules as the visible center (except the very first move of the game, which always has to land on a visible square). This is always true, regardless of the toggle top-right.
+      <b>Traditional rule:</b> 3 in a row anywhere on the board — horizontal, vertical, or diagonal — wins outright. Also always true.
+      Everything below this line only happens while "No One Would Win Mode" (top-right) is ON — switch it off and no squares can be stolen at all, just plain placement on empty squares until someone gets 3 in a row or the board fills up.
+      <b>Steal rule:</b> click an opponent's square to steal it instead of playing an empty one — but a stolen square locks forever (translucent lock) and can never change hands again.
+      <b>Cooldown:</b> you can't steal twice in a row on your own consecutive turns — if you just stole, your next move has to be a normal placement.
+      <b>An L-shape</b> — a bent corner of 3 of your own marks, not a straight line — calls down a meteor instead, wiping out those 3 squares plus two random squares the opponent had played.
+      <b>A diamond</b> — 4 of your own marks surrounding an empty or occupied center point, up/down/left/right — scatters 4 random squares anywhere on the board, either player's, with no center cell required to be marked at all.
+      <b>A mismatched locked line</b> — a straight 3-in-a-row that's fully locked but not all one mark — trades up to 2 of the majority player's squares (anywhere on the board) with 2 of the minority player's, each swap playing out as its own little battle of representatives (☄️ for O, 💎 for X). Two already-locked squares can never be swapped with each other.
+      <b>Two steals in a row</b> (one from each player, back to back) drops a spider in, webbing 2 random non-locked squares — webbed squares can't be occupied or stolen until a meteor or diamond explosion frees them; a web always stays with its own square even if that square later gets switched. Invisible squares aren't eligible to be webbed until at least 2 moves have ever landed on one.
+      If neither player has a legal move left and nobody's won, it's a draw.
+    </p>
+    <button type="button" id="hideRulesBtn" hidden>Hide</button>
+  </div>
 </div>
 
 <script>
@@ -232,6 +291,22 @@
     }
     return shapes;
   })();
+
+  // A diamond: the 4 cells directly up/down/left/right of a center point
+  // -- the center itself isn't part of the shape and doesn't need to be
+  // marked at all. Only possible centered on the inner 3x3 (the outer
+  // ring has no room for all 4 arms to stay in bounds), so there are
+  // exactly 9 of these -- verified in Python before writing this.
+  const DIAMOND_SHAPES = (() => {
+    const shapes = [];
+    for (let r = 1; r <= SIZE - 2; r++) {
+      for (let c = 1; c <= SIZE - 2; c++) {
+        shapes.push([idx(r - 1, c), idx(r + 1, c), idx(r, c - 1), idx(r, c + 1)]);
+      }
+    }
+    return shapes;
+  })();
+
   const WIN_LINES = (() => {
     const lines = [];
     for (let r = 0; r < SIZE; r++)
@@ -250,18 +325,49 @@
   // cooldown rule reads this before allowing another steal, and it's
   // independent per player: X stealing doesn't restrict O's very next
   // move at all.
-  let cells = Array.from({ length: 25 }, () => ({ mark: null, locked: false }));
+  let cells = Array.from({ length: 25 }, () => ({ mark: null, locked: false, webbed: false }));
   let currentPlayer = 'X';
   let gameOver = false;
   let stoleLast = { X: false, O: false };
   let animating = false;   // true during the meteor sequence -- board is inert while it plays out
-  let meteorModeOn = true; // "No One Would Win Mode" -- toggled top-right; off = L-shapes do nothing at all
+  let meteorModeOn = true; // "No One Would Win Mode" -- toggled top-right; off = stealing, meteors,
+                            // diamonds, lock-swaps, and spiders are all disabled -- plain traditional
+                            // tic-tac-toe (still on the full invisible-box board, which this never touches)
+  let moveCount = 0;       // move 0 (the very first of the game) can't land on an outer/invisible cell
+  let outerMovesCount = 0; // how many moves (ever) have landed on an outer/invisible cell -- the
+                            // spider mechanic won't consider webbing an outer cell until this hits 2
+
+  // Was the single immediately-preceding move (whoever made it) a steal?
+  // Different from stoleLast, which tracks each PLAYER's own last move
+  // (for the no-consecutive-steal cooldown) -- this one is shared across
+  // both players, specifically to catch "X stole, then O also stole" --
+  // two DIFFERENT players' moves in a row, both steals.
+  let lastMoveWasSteal = false;
+
+  // Once BOTH distinctive mechanics have actually happened in this game
+  // (an outer-box move, and a meteor), the "Hide" button for the rules
+  // text appears -- you've now seen everything unusual this game does,
+  // so the explanation can get out of the way if you want it to.
+  let usedOuterBox = false;
+  let triggeredMeteor = false;
+  function markMechanicUsed(which) {
+    if (which === 'outer') usedOuterBox = true;
+    if (which === 'meteor') triggeredMeteor = true;
+    if (usedOuterBox && triggeredMeteor) hideRulesBtn.hidden = false;
+  }
 
   function wait(ms) { return new Promise((resolve) => setTimeout(resolve, ms)); }
 
   const boardEl = document.getElementById('board');
   const statusEl = document.getElementById('status');
   const confettiLayerEl = document.getElementById('confettiLayer');
+  const rulesEl = document.querySelector('.rules');
+  const hideRulesBtn = document.getElementById('hideRulesBtn');
+
+  hideRulesBtn.addEventListener('click', () => {
+    const nowHidden = rulesEl.hidden = !rulesEl.hidden;
+    hideRulesBtn.textContent = nowHidden ? 'Show' : 'Hide';
+  });
 
   function checkWinner() {
     for (const line of WIN_LINES) {
@@ -274,17 +380,33 @@
     return null;
   }
 
-  // A cell is a legal target for `player` if it's empty, OR it's unlocked
-  // and belongs to the OTHER player (a steal) AND this player didn't
-  // steal on their own immediately preceding turn (the cooldown).
-  function isLegalTarget(cell, player) {
+  // True for any of the 16 cells outside the center 3x3 -- the same test
+  // render() uses to decide whether to apply the "outer" (invisible) CSS
+  // class, pulled out here so both places agree on exactly which cells
+  // count as outer.
+  function isOuter(i) {
+    const row = Math.floor(i / SIZE), col = i % SIZE;
+    return !(row >= 1 && row <= 3 && col >= 1 && col <= 3);
+  }
+
+  // A cell is a legal target for `player` if:
+  //   - the game's very first move (moveCount === 0) can ONLY land on an
+  //     inner cell -- an invisible square can never be the opening move.
+  //   - otherwise: it's empty, OR it's unlocked and belongs to the OTHER
+  //     player (a steal) AND this player didn't steal on their own
+  //     immediately preceding turn (the cooldown).
+  function isLegalTarget(index, player) {
+    if (moveCount === 0 && isOuter(index)) return false;
+    const cell = cells[index];
+    if (cell.webbed) return false;   // webbed -- can't be occupied (if empty) or stolen (if not)
     if (cell.mark === null) return true;
+    if (!meteorModeOn) return false;   // stealing itself is a "No One Would Win Mode" effect -- any occupied cell is simply off-limits with the mode off
     if (cell.locked || cell.mark === player) return false;
     return !stoleLast[player];
   }
 
   function hasLegalMove(player) {
-    return cells.some((c) => isLegalTarget(c, player));
+    return cells.some((_, i) => isLegalTarget(i, player));
   }
 
   // Did `player`'s marks just form an L-shape (a bent corner of 3, not a
@@ -301,6 +423,36 @@
     return null;
   }
 
+  // Did `player`'s marks just form a diamond (4 marks surrounding a
+  // center point on all 4 sides)? Checked AFTER win and meteor -- same
+  // one-effect-per-move simplicity, even though these shapes genuinely
+  // can't overlap a win-line or an L-shape with the same 3-4 cells.
+  function checkDiamond(player) {
+    for (const shape of DIAMOND_SHAPES) {
+      if (shape.every((i) => cells[i].mark === player)) return shape;
+    }
+    return null;
+  }
+
+  // A straight 3-cell line (reusing WIN_LINES' own geometry) where all 3
+  // cells are LOCKED but NOT all the same mark. Checked AFTER win/meteor/
+  // diamond -- not tied to the mover specifically, since this is about
+  // board state, not a shape the current move just formed. (The "all
+  // same" guard can't actually fire in practice -- that combination
+  // would already have ended the game as a win long before reaching
+  // this check -- kept anyway so the condition reads correctly on its
+  // own, not by relying on an invariant from elsewhere in the code.)
+  function checkLockSwap() {
+    for (const line of WIN_LINES) {
+      if (!line.every((i) => cells[i].locked)) continue;
+      const marks = line.map((i) => cells[i].mark);
+      if (marks[0] === marks[1] && marks[1] === marks[2]) continue;
+      const majority = marks.filter((m) => m === 'X').length === 2 ? 'X' : 'O';
+      return { line, majority, minority: majority === 'X' ? 'O' : 'X' };
+    }
+    return null;
+  }
+
   // ---- Rendering: all 25 cells are real, playable buttons now. The only
   // difference between the center 3x3 and the outer ring is the "outer"
   // CSS class, which keeps them visually invisible at rest (see the
@@ -310,25 +462,32 @@
     for (let row = 0; row < 5; row++) {
       for (let col = 0; col < 5; col++) {
         const i = idx(row, col);
-        const inCenter = row >= 1 && row <= 3 && col >= 1 && col <= 3;
         const cell = cells[i];
         const btn = document.createElement('button');
         const classes = ['cell'];
-        if (!inCenter) classes.push('outer');
+        if (isOuter(i)) classes.push('outer');
         if (cell.mark) classes.push(cell.mark.toLowerCase());
-        if (!gameOver && !cell.locked && cell.mark && cell.mark !== currentPlayer) classes.push('stealable');
+        if (!gameOver && !cell.locked && !cell.webbed && cell.mark && cell.mark !== currentPlayer) classes.push('stealable');
         btn.className = classes.join(' ');
         btn.textContent = cell.mark || '';
-        btn.disabled = gameOver || animating || !isLegalTarget(cell, currentPlayer);
+        btn.disabled = gameOver || animating || !isLegalTarget(i, currentPlayer);
         btn.setAttribute(
           'aria-label',
-          'Cell ' + (i + 1) + (cell.mark ? ', ' + cell.mark + (cell.locked ? ', locked' : '') : ', empty')
+          'Cell ' + (i + 1) +
+            (cell.mark ? ', ' + cell.mark + (cell.locked ? ', locked' : '') : ', empty') +
+            (cell.webbed ? ', webbed' : '')
         );
         if (cell.locked) {
           const overlay = document.createElement('span');
           overlay.className = 'lock-overlay';
           overlay.textContent = '🔒';
           btn.appendChild(overlay);
+        }
+        if (cell.webbed) {
+          const web = document.createElement('span');
+          web.className = 'web-overlay';
+          web.textContent = '🕸️';
+          btn.appendChild(web);
         }
         btn.addEventListener('click', () => play(i));
         boardEl.appendChild(btn);
@@ -338,13 +497,21 @@
 
   async function play(index) {
     const cell = cells[index];
-    if (gameOver || animating || !isLegalTarget(cell, currentPlayer)) return;
+    if (gameOver || animating || !isLegalTarget(index, currentPlayer)) return;
     const mover = currentPlayer;
 
     const wasSteal = cell.mark !== null;
+    // Read lastMoveWasSteal BEFORE overwriting it with this move's own
+    // status -- it needs to reflect the PREVIOUS move (the other
+    // player's) at the moment this check happens.
+    const twoConsecutiveSteals = wasSteal && lastMoveWasSteal;
     cell.mark = mover;
     if (wasSteal) cell.locked = true;
     stoleLast[mover] = wasSteal;
+    lastMoveWasSteal = wasSteal;
+    moveCount++;
+
+    if (isOuter(index)) { markMechanicUsed('outer'); outerMovesCount++; }
 
     const result = checkWinner();
     if (result) {
@@ -361,10 +528,38 @@
     const meteorLine = meteorModeOn ? checkMeteor(mover) : null;
     if (meteorLine) {
       const opponent = mover === 'X' ? 'O' : 'X';
+      markMechanicUsed('meteor');
       animating = true;
       render();   // show the completed line, board locked while the meteor plays out
       await meteorStrike(meteorLine, mover, opponent);
       animating = false;
+    } else {
+      // All four of these mechanics are "No One Would Win Mode" effects --
+      // off means plain traditional tic-tac-toe (plus the steal rule and
+      // the invisible-box board structure, neither of which this toggle
+      // touches at all). checkDiamond/checkLockSwap are skipped entirely
+      // when off, same pattern as checkMeteor just above.
+      const diamondShape = meteorModeOn ? checkDiamond(mover) : null;
+      if (diamondShape) {
+        animating = true;
+        render();   // show the completed diamond, board locked while it plays out
+        await diamondStrike(diamondShape);
+        animating = false;
+      } else {
+        const lockSwap = meteorModeOn ? checkLockSwap() : null;
+        if (lockSwap) {
+          animating = true;
+          render();
+          await lockSwapStrike(lockSwap);
+          animating = false;
+          if (gameOver) return;   // the swap itself may have just completed a win
+        } else if (meteorModeOn && twoConsecutiveSteals) {
+          animating = true;
+          render();
+          await spiderStrike();
+          animating = false;
+        }
+      }
     }
 
     const nextPlayer = mover === 'X' ? 'O' : 'X';
@@ -397,8 +592,8 @@
 
     const boardRect = boardEl.getBoundingClientRect();
     const targetRect = boardEl.children[line[0]].getBoundingClientRect();   // land on the L's corner
-    const landX = targetRect.left - boardRect.left + targetRect.width / 2 - 24;
-    const landY = targetRect.top - boardRect.top + targetRect.height / 2 - 24;
+    const landX = targetRect.left - boardRect.left + targetRect.width / 2 - 40;   // half of the now-80px meteor
+    const landY = targetRect.top - boardRect.top + targetRect.height / 2 - 40;
 
     const meteorEl = document.createElement('div');
     meteorEl.className = 'meteor';
@@ -420,11 +615,16 @@
     // Impact: the triggering line explodes and is wiped clean.
     line.forEach((i) => boardEl.children[i].classList.add('meteor-hit'));
     await wait(700);   // matches meteorExplode's 0.7s burst-hold-shrink sequence, so it finishes before clearing
-    line.forEach((i) => { cells[i] = { mark: null, locked: false }; });
+    line.forEach((i) => { cells[i] = { mark: null, locked: false, webbed: false }; });
     render();
 
     // Following them: up to two random squares the opponent had played.
-    const opponentCells = cells.map((c, i) => (c.mark === opponent ? i : null)).filter((i) => i !== null);
+    // Normally just the opponent's marked cells -- but a vacant, webbed
+    // cell is ALSO a valid target: exploding it has nothing to destroy
+    // mark-wise, but it does free the web (see cells[i] reset below).
+    const opponentCells = cells
+      .map((c, i) => (c.mark === opponent || (c.mark === null && c.webbed) ? i : null))
+      .filter((i) => i !== null);
     shuffleInPlace(opponentCells);
     const destroyed = opponentCells.slice(0, 2);
 
@@ -432,7 +632,7 @@
       await wait(200);
       destroyed.forEach((i) => boardEl.children[i].classList.add('meteor-hit'));
       await wait(700);   // matches meteorExplode's 0.7s burst-hold-shrink sequence, so it finishes before clearing
-      destroyed.forEach((i) => { cells[i] = { mark: null, locked: false }; });
+      destroyed.forEach((i) => { cells[i] = { mark: null, locked: false, webbed: false }; });
       render();
     }
 
@@ -440,6 +640,276 @@
       '💥 Meteor strike! ' + mover + "'s row was destroyed" +
       (destroyed.length ? `, plus ${destroyed.length} of ${opponent}'s move(s)` : '') + '.';
     await wait(3000);   // the "what just happened" message stays up for 3 full seconds
+  }
+
+  // One diamond projectile: starts at the center of `fromIndex`'s cell,
+  // arcs upward then down onto `toIndex`'s cell (a 3-point keyframe --
+  // start, a raised midpoint, end -- is enough to read as "flies up,
+  // then lands" without real physics). Returns the element (so it can be
+  // removed once done) and the animation's own `.finished` promise.
+  function flyDiamond(fromIndex, toIndex) {
+    const boardRect = boardEl.getBoundingClientRect();
+    const fromRect = boardEl.children[fromIndex].getBoundingClientRect();
+    const toRect = boardEl.children[toIndex].getBoundingClientRect();
+
+    const startX = fromRect.left - boardRect.left + fromRect.width / 2 - 16;
+    const startY = fromRect.top - boardRect.top + fromRect.height / 2 - 16;
+    const dx = toRect.left - fromRect.left;
+    const dy = toRect.top - fromRect.top;
+    const lift = -90;   // how high it rises at the midpoint of its flight
+
+    const el = document.createElement('div');
+    el.className = 'flying-diamond';
+    el.textContent = '💎';
+    el.style.left = startX + 'px';
+    el.style.top = startY + 'px';
+    confettiLayerEl.appendChild(el);
+
+    const anim = el.animate(
+      [
+        { transform: 'translate(0px, 0px) scale(0.9)', offset: 0 },
+        { transform: `translate(${dx * 0.5}px, ${dy * 0.5 + lift}px) scale(1.2)`, offset: 0.55 },
+        { transform: `translate(${dx}px, ${dy}px) scale(1)`, offset: 1 },
+      ],
+      { duration: 650, easing: 'ease-in-out', fill: 'forwards' }
+    );
+    return { el, finished: anim.finished };
+  }
+
+  // ---- Diamond mechanic: forming a diamond (4 marks around a center
+  // point) doesn't destroy the diamond itself -- instead, a diamond
+  // flies up out of EACH of the 4 formation cells and lands on one of 4
+  // RANDOM squares anywhere on the board (either player's) -- the
+  // moment each one lands, that square explodes, black and light blue
+  // (not the meteor's red) so the two mechanics read as different. ----
+  async function diamondStrike(formationShape) {
+    statusEl.textContent = '💎 Diamond formed — four random squares are about to go!';
+    await wait(400);
+
+    // Normally any marked cell, either player -- but a vacant, webbed
+    // cell is ALSO eligible, for the same reason as the meteor's pool.
+    const markedCells = cells
+      .map((c, i) => (c.mark !== null || c.webbed ? i : null))
+      .filter((i) => i !== null);
+    shuffleInPlace(markedCells);
+    const destroyed = markedCells.slice(0, 4);
+
+    // One flying diamond per formation cell, each heading to one victim
+    // cell (cycling the victim list defensively, though forming the
+    // diamond itself guarantees at least 4 marked cells exist already).
+    const flights = formationShape.map((fromIndex, k) => flyDiamond(fromIndex, destroyed[k % destroyed.length]));
+    await Promise.all(flights.map((f) => f.finished));
+    flights.forEach((f) => f.el.remove());
+
+    destroyed.forEach((i) => boardEl.children[i].classList.add('diamond-hit'));
+    await wait(700);   // matches diamondExplode's 0.7s burst-hold-shrink sequence
+    destroyed.forEach((i) => { cells[i] = { mark: null, locked: false, webbed: false }; });
+    render();
+
+    statusEl.textContent = `💎 Diamond! ${destroyed.length} random square(s) across the board were destroyed.`;
+    await wait(3000);   // same 3-second readability as the meteor's result message
+  }
+
+  // ---- Lock-swap mechanic: a straight line with all 3 cells locked but
+  // not all one mark means one player has 2 of the 3, the other has 1.
+  // The majority player trades up to 2 of their cells (anywhere on the
+  // board) with the minority player's -- each swap is its own small
+  // choreographed sequence: explode into a team representative (O's own
+  // mark -> the meteor's red, X's own mark -> the diamond's blue/black --
+  // reusing those exact explosion classes, not a third new color),
+  // fly to the other cell, THAT cell explodes into ITS OWN representative
+  // the moment the first one arrives, fly back to the original spot, and
+  // once it lands, both flash once more as the positions actually swap. ----
+
+  function repClass(mark) { return mark === 'O' ? 'meteor-hit' : 'diamond-hit'; }
+  function repIcon(mark) { return mark === 'O' ? '☄️' : '💎'; }
+
+  // Up to 2 pairs, each one a (majority cell, minority cell) swap
+  // candidate -- but never a pair where BOTH cells are already locked.
+  // Greedy, not a plain index-zip: for each shuffled majority cell, find
+  // any still-available minority cell that isn't a both-locked pairing
+  // with it, skipping majority cells that can't find one at all. If
+  // every possible combination happens to be both-locked, this
+  // correctly returns zero pairs rather than forcing an invalid one.
+  function pickSwapPairs(majority, minority) {
+    const majorityCells = cells.map((c, i) => (c.mark === majority ? i : null)).filter((i) => i !== null);
+    const minorityCells = cells.map((c, i) => (c.mark === minority ? i : null)).filter((i) => i !== null);
+    shuffleInPlace(majorityCells);
+    shuffleInPlace(minorityCells);
+
+    const pairs = [];
+    const usedMinority = new Set();
+    for (const a of majorityCells) {
+      if (pairs.length >= 2) break;
+      const b = minorityCells.find((m) => !usedMinority.has(m) && !(cells[a].locked && cells[m].locked));
+      if (b !== undefined) {
+        pairs.push([a, b]);
+        usedMinority.add(b);
+      }
+    }
+    return pairs;
+  }
+
+  // Flies one emoji between two PRE-CAPTURED rects, not by re-querying
+  // the DOM live -- important here specifically: by the time this is
+  // called, the FROM cell has already played an explosion animation
+  // that leaves it scaled down (CSS transforms affect
+  // getBoundingClientRect() results), so querying its position fresh at
+  // this point would read the wrong, shrunk box. Capturing both rects
+  // once, before anything explodes, sidesteps that entirely.
+  function flyBetweenRects(boardRect, fromRect, toRect, emoji) {
+    const startX = fromRect.left - boardRect.left + fromRect.width / 2 - 16;
+    const startY = fromRect.top - boardRect.top + fromRect.height / 2 - 16;
+    const dx = toRect.left - fromRect.left;
+    const dy = toRect.top - fromRect.top;
+    const lift = -90;
+
+    const el = document.createElement('div');
+    el.className = 'flying-diamond';   // generic flying-icon styling, reused regardless of which emoji it carries
+    el.textContent = emoji;
+    el.style.left = startX + 'px';
+    el.style.top = startY + 'px';
+    confettiLayerEl.appendChild(el);
+
+    const anim = el.animate(
+      [
+        { transform: 'translate(0px, 0px) scale(0.9)', offset: 0 },
+        { transform: `translate(${dx * 0.5}px, ${dy * 0.5 + lift}px) scale(1.2)`, offset: 0.55 },
+        { transform: `translate(${dx}px, ${dy}px) scale(1)`, offset: 1 },
+      ],
+      { duration: 650, easing: 'ease-in-out', fill: 'forwards' }
+    );
+    return { el, finished: anim.finished };
+  }
+
+  async function runOneSwap(cellA, cellB) {
+    // Capture both positions up front -- see flyBetweenRects' comment.
+    const boardRect = boardEl.getBoundingClientRect();
+    const rectA = boardEl.children[cellA].getBoundingClientRect();
+    const rectB = boardEl.children[cellB].getBoundingClientRect();
+    const markA = cells[cellA].mark;
+    const markB = cells[cellB].mark;
+
+    // Phase 1: A explodes into its own team's representative.
+    boardEl.children[cellA].classList.add(repClass(markA));
+    await wait(700);
+
+    // Phase 2: that representative flies over to B.
+    const flightA = flyBetweenRects(boardRect, rectA, rectB, repIcon(markA));
+    await flightA.finished;
+    flightA.el.remove();
+
+    // Phase 3: the moment it arrives, B explodes into ITS representative.
+    boardEl.children[cellB].classList.add(repClass(markB));
+    await wait(700);
+
+    // Phase 4: B's representative flies back to where A started.
+    const flightB = flyBetweenRects(boardRect, rectB, rectA, repIcon(markB));
+    await flightB.finished;
+    flightB.el.remove();
+
+    // Phase 5: the actual swap.
+    // Only mark/locked actually swap -- a web stays tied to its POSITION,
+    // not whatever mark happens to pass through it (per the spider
+    // mechanic: "the web stays with the originally webbed box").
+    const markTemp = cells[cellA].mark, lockedTemp = cells[cellA].locked;
+    cells[cellA].mark = cells[cellB].mark;
+    cells[cellA].locked = cells[cellB].locked;
+    cells[cellB].mark = markTemp;
+    cells[cellB].locked = lockedTemp;
+    render();
+
+    // Phase 6: one final flash at both (now-swapped) positions.
+    boardEl.children[cellA].classList.add(repClass(cells[cellA].mark));
+    boardEl.children[cellB].classList.add(repClass(cells[cellB].mark));
+    await wait(700);
+    render();   // reset both back to a normal (not mid-explosion) look before the next pair, if any
+  }
+
+  async function lockSwapStrike(swapInfo) {
+    const { majority, minority } = swapInfo;
+    statusEl.textContent = `🔀 Mismatched lock line! ${majority}'s boxes are switching with ${minority}'s...`;
+    await wait(400);
+
+    const pairs = pickSwapPairs(majority, minority);
+    for (const [a, b] of pairs) {
+      await runOneSwap(a, b);
+
+      // A swap trades existing marks between two cells -- unlike the
+      // other mechanics (which only ever REMOVE marks and so can never
+      // newly align 3 cells), this one genuinely can hand someone a win
+      // by accident. Checked after EVERY pair, not just once at the
+      // end, so a win isn't missed if a later pair's swap would have
+      // overwritten one of the winning cells first.
+      const result = checkWinner();
+      if (result) {
+        gameOver = true;
+        statusEl.textContent = result.winner + ' wins!';
+        result.line.forEach((i) => boardEl.children[i].classList.add('win'));
+        celebrate();
+        return;
+      }
+    }
+
+    statusEl.textContent = pairs.length
+      ? `🔀 Swap complete! ${pairs.length} pair(s) traded places.`
+      : "🔀 No eligible pairs — every candidate on both sides was already locked.";
+    await wait(3000);   // same 3-second readability as the other mechanics' result messages
+  }
+
+  // ---- Spider mechanic: two DIFFERENT players' moves in a row, both
+  // steals, drops a spider in and webs 2 random non-locked, not-already-
+  // webbed squares (empty or occupied, either player's). Webbed squares
+  // are frozen -- isLegalTarget() already refuses to let anyone place on
+  // or steal them -- until something explodes them free (meteor/diamond
+  // target pools were widened to include vacant-but-webbed cells for
+  // exactly this). The web itself grows in once, here, directly on the
+  // real cells; render()'s own persistent .web-overlay has no animation,
+  // so it won't replay that growth every time the board redraws later. ----
+  async function spiderStrike() {
+    statusEl.textContent = '🕷️ Two steals in a row — a spider is dropping in!';
+
+    const boardRect = boardEl.getBoundingClientRect();
+    const spiderEl = document.createElement('div');
+    spiderEl.className = 'spider';
+    spiderEl.textContent = '🕷️';
+    spiderEl.style.left = (boardRect.width / 2 - 28) + 'px';
+    spiderEl.style.top = (boardRect.height / 2 - 28) + 'px';
+    confettiLayerEl.appendChild(spiderEl);
+
+    await spiderEl.animate(
+      [
+        { transform: 'translateY(-260px) scale(0.6)', opacity: 0, offset: 0 },
+        { transform: 'translateY(-260px) scale(0.6)', opacity: 1, offset: 0.08 },
+        { transform: 'translateY(0) scale(1.1)', opacity: 1, offset: 1 },
+      ],
+      { duration: 500, easing: 'cubic-bezier(.3,.6,.4,1)', fill: 'forwards' }
+    ).finished;
+    spiderEl.remove();
+
+    // Outer (invisible) cells only become eligible to be webbed once at
+    // least 2 moves have EVER landed on any outer cell -- inner cells
+    // have no such gate, always eligible as long as they're unlocked
+    // and not already webbed.
+    const eligible = cells
+      .map((c, i) => (!c.locked && !c.webbed && (!isOuter(i) || outerMovesCount >= 2) ? i : null))
+      .filter((i) => i !== null);
+    shuffleInPlace(eligible);
+    const targets = eligible.slice(0, 2);
+
+    targets.forEach((i) => {
+      const overlay = document.createElement('span');
+      overlay.className = 'web-overlay growing';
+      overlay.textContent = '🕸️';
+      boardEl.children[i].appendChild(overlay);
+    });
+    await wait(500);   // matches webGrow's 0.5s animation
+
+    targets.forEach((i) => { cells[i].webbed = true; });
+    render();
+
+    statusEl.textContent = `🕸️ Webbed! ${targets.length} square(s) are stuck until something explodes them free.`;
+    await wait(3000);
   }
 
   // ---- The win celebration: an explosion on the winning cells (pure
@@ -482,13 +952,25 @@
   }
 
   function reset() {
-    cells = Array.from({ length: 25 }, () => ({ mark: null, locked: false }));
+    cells = Array.from({ length: 25 }, () => ({ mark: null, locked: false, webbed: false }));
     currentPlayer = 'X';
     gameOver = false;
     animating = false;
+    moveCount = 0;
+    outerMovesCount = 0;
     stoleLast = { X: false, O: false };
+    lastMoveWasSteal = false;
     confettiLayerEl.innerHTML = '';
     statusEl.textContent = "X's turn";
+
+    // A fresh game hasn't encountered either mechanic yet -- back to
+    // rules visible, Hide button gone, in case they were changed before.
+    usedOuterBox = false;
+    triggeredMeteor = false;
+    hideRulesBtn.hidden = true;
+    hideRulesBtn.textContent = 'Hide';
+    rulesEl.hidden = false;
+
     render();
   }
 

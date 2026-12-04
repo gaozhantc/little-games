@@ -1,0 +1,649 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Chess</title>
+<style>
+  :root {
+    --bg: #faf7f2;
+    --panel: #ffffff;
+    --border: #e6ddd0;
+    --ink: #2b2420;
+    --ink-soft: #7a6f62;
+    --accent: #d9622b;
+    --light-sq: #f0d9b5;
+    --dark-sq: #b58863;
+    --selected: #f6f682;
+    --legal-dot: rgba(43, 36, 32, 0.35);
+    --capture-ring: rgba(192, 57, 43, 0.75);
+    --check-glow: rgba(192, 57, 43, 0.55);
+    --last-move: rgba(155, 199, 0, 0.45);
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    min-height: 100%;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+  }
+  .page {
+    max-width: 640px;
+    margin: 0 auto;
+    padding: 40px 24px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 16px;
+  }
+  .back-link { align-self: flex-start; color: var(--ink-soft); font-size: 13px; text-decoration: none; }
+  .back-link:hover { text-decoration: underline; }
+
+  h1 { font-size: 22px; margin: 0; }
+  .status { font-size: 16px; font-weight: 600; min-height: 22px; text-align: center; }
+  .status.check { color: #c0392b; }
+
+  .board-wrap { display: flex; }
+  .ranks {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-around;
+    margin-right: 4px;
+  }
+  .ranks span, .files span {
+    font-size: 11px;
+    color: var(--ink-soft);
+    width: 16px;
+    text-align: center;
+  }
+  .files { display: flex; justify-content: space-around; margin-top: 2px; padding-left: 20px; }
+
+  .board {
+    display: grid;
+    grid-template-columns: repeat(8, 56px);
+    grid-template-rows: repeat(8, 56px);
+    border: 2px solid var(--dark-sq);
+    border-radius: 4px;
+    overflow: hidden;
+  }
+  .sq {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 36px;
+    line-height: 1;
+    cursor: pointer;
+    user-select: none;
+  }
+  .sq.light { background: var(--light-sq); }
+  .sq.dark { background: var(--dark-sq); }
+  .sq.last-move { background: var(--last-move); }
+  .sq.selected { background: var(--selected) !important; }
+  .sq.in-check { box-shadow: inset 0 0 0 4px var(--check-glow); }
+  .sq .piece { position: relative; z-index: 2; filter: drop-shadow(0 1px 1px rgba(0,0,0,0.35)); }
+  .sq .piece.black-piece { filter: drop-shadow(0 1px 1px rgba(0,0,0,0.6)) drop-shadow(0 0 1px #fff); }
+
+  .sq .legal-dot {
+    position: absolute;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: var(--legal-dot);
+    z-index: 1;
+  }
+  .sq .capture-ring {
+    position: absolute;
+    inset: 4px;
+    border-radius: 50%;
+    border: 4px solid var(--capture-ring);
+    z-index: 1;
+  }
+
+  #resetBtn {
+    background: var(--accent);
+    color: #fff;
+    border: none;
+    padding: 10px 22px;
+    border-radius: 10px;
+    font-size: 14px;
+    font-weight: 500;
+    cursor: pointer;
+  }
+  #resetBtn:hover { opacity: 0.9; }
+
+  .captured-row { display: flex; gap: 10px; font-size: 20px; min-height: 28px; }
+  .captured-row .side { display: flex; gap: 2px; }
+  .captured-label { font-size: 11px; color: var(--ink-soft); align-self: center; }
+
+  /* ---------- Promotion picker ---------- */
+  .promo-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.35);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 50;
+  }
+  .promo-box {
+    background: var(--panel);
+    border-radius: 14px;
+    padding: 18px 20px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+  }
+  .promo-box p { margin: 0; font-size: 13px; color: var(--ink-soft); }
+  .promo-choices { display: flex; gap: 10px; }
+  .promo-choices button {
+    font-size: 36px;
+    width: 56px;
+    height: 56px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: var(--light-sq);
+    cursor: pointer;
+  }
+  .promo-choices button:hover { background: var(--selected); }
+
+  .rules { color: var(--ink-soft); font-size: 12px; text-align: center; max-width: 420px; line-height: 1.55; }
+</style>
+</head>
+<body>
+
+<div class="page">
+  <a class="back-link" href="../index.html">← Little Games</a>
+  <h1>♞ Chess</h1>
+  <div class="status" id="status">White to move</div>
+
+  <div class="board-wrap">
+    <div class="ranks" id="ranks"></div>
+    <div>
+      <div class="board" id="board"></div>
+      <div class="files" id="files"></div>
+    </div>
+  </div>
+
+  <div class="captured-row">
+    <span class="captured-label">White captured:</span>
+    <div class="side" id="capturedByWhite"></div>
+  </div>
+  <div class="captured-row">
+    <span class="captured-label">Black captured:</span>
+    <div class="side" id="capturedByBlack"></div>
+  </div>
+
+  <button type="button" id="resetBtn">New game</button>
+  <p class="rules">
+    Standard chess rules — full legal move generation (pins and checks are enforced, not just suggested), castling (kingside/queenside, with all the usual conditions), en passant, and pawn promotion. Click a piece to see its legal moves highlighted, then click a destination. Two players, same screen.
+  </p>
+</div>
+
+<!-- Promotion picker, shown only when a pawn reaches the last rank -->
+<div class="promo-backdrop" id="promoBackdrop" hidden>
+  <div class="promo-box">
+    <p>Promote to:</p>
+    <div class="promo-choices" id="promoChoices"></div>
+  </div>
+</div>
+
+<script>
+  // ==========================================================================
+  // Board representation: a flat 64-element array. index = row*8 + col.
+  // row 0 = rank 8 (black's back rank), row 7 = rank 1 (white's back rank) --
+  // this matches how the board is drawn top-to-bottom on screen.
+  // A square holds either null (empty) or {color: 'w'|'b', type: 'P'|'N'|'B'|'R'|'Q'|'K'}.
+  // ==========================================================================
+
+  const idx = (r, c) => r * 8 + c;
+  const inBounds = (r, c) => r >= 0 && r < 8 && c >= 0 && c < 8;
+
+  const PIECE_GLYPH = {
+    w: { K: '♔', Q: '♕', R: '♖', B: '♗', N: '♘', P: '♙' },
+    b: { K: '♚', Q: '♛', R: '♜', B: '♝', N: '♞', P: '♟' },
+  };
+
+  function newBoard() {
+    const b = Array(64).fill(null);
+    const backRank = ['R', 'N', 'B', 'Q', 'K', 'B', 'N', 'R'];
+    for (let c = 0; c < 8; c++) {
+      b[idx(0, c)] = { color: 'b', type: backRank[c] };
+      b[idx(1, c)] = { color: 'b', type: 'P' };
+      b[idx(6, c)] = { color: 'w', type: 'P' };
+      b[idx(7, c)] = { color: 'w', type: backRank[c] };
+    }
+    return b;
+  }
+
+  const KNIGHT_D = [[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]];
+  const KING_D = [[-1,-1],[-1,0],[-1,1],[0,-1],[0,1],[1,-1],[1,0],[1,1]];
+  const BISHOP_D = [[-1,-1],[-1,1],[1,-1],[1,1]];
+  const ROOK_D = [[-1,0],[1,0],[0,-1],[0,1]];
+
+  function opp(color) { return color === 'w' ? 'b' : 'w'; }
+
+  // Is (r,c) attacked by any piece of `byColor`? Verified in Python
+  // before writing this (pawn direction, knight/king one-step, sliding
+  // piece ray-casting with a "stop at the first piece encountered"
+  // early-exit) -- this exact algorithm, same variable names even.
+  function isSquareAttacked(board, r, c, byColor) {
+    const pawnDir = byColor === 'w' ? 1 : -1;
+    for (const dc of [-1, 1]) {
+      const rr = r + pawnDir, cc = c + dc;
+      if (inBounds(rr, cc)) {
+        const p = board[idx(rr, cc)];
+        if (p && p.color === byColor && p.type === 'P') return true;
+      }
+    }
+    for (const [dr, dc] of KNIGHT_D) {
+      const rr = r + dr, cc = c + dc;
+      if (inBounds(rr, cc)) {
+        const p = board[idx(rr, cc)];
+        if (p && p.color === byColor && p.type === 'N') return true;
+      }
+    }
+    for (const [dr, dc] of KING_D) {
+      const rr = r + dr, cc = c + dc;
+      if (inBounds(rr, cc)) {
+        const p = board[idx(rr, cc)];
+        if (p && p.color === byColor && p.type === 'K') return true;
+      }
+    }
+    for (const [dr, dc] of BISHOP_D) {
+      let rr = r + dr, cc = c + dc;
+      while (inBounds(rr, cc)) {
+        const p = board[idx(rr, cc)];
+        if (p) { if (p.color === byColor && (p.type === 'B' || p.type === 'Q')) return true; break; }
+        rr += dr; cc += dc;
+      }
+    }
+    for (const [dr, dc] of ROOK_D) {
+      let rr = r + dr, cc = c + dc;
+      while (inBounds(rr, cc)) {
+        const p = board[idx(rr, cc)];
+        if (p) { if (p.color === byColor && (p.type === 'R' || p.type === 'Q')) return true; break; }
+        rr += dr; cc += dc;
+      }
+    }
+    return false;
+  }
+
+  function findKing(board, color) {
+    for (let i = 0; i < 64; i++) {
+      const p = board[i];
+      if (p && p.color === color && p.type === 'K') return [Math.floor(i / 8), i % 8];
+    }
+    return null;
+  }
+
+  // ==========================================================================
+  // Game state
+  // ==========================================================================
+  let board = newBoard();
+  let turn = 'w';
+  let selected = null;          // [r, c] of the currently selected piece, or null
+  let legalForSelected = [];    // array of {r, c, isCapture, isEnPassant, isCastle}
+  let enPassantTarget = null;   // [r, c] a pawn can capture en passant into, or null
+  let castleRights = { w: { K: true, Q: true }, b: { K: true, Q: true } };
+  let lastMove = null;          // {from:[r,c], to:[r,c]} for the highlight
+  let capturedByWhite = [];     // black pieces white has captured
+  let capturedByBlack = [];
+  let gameOver = false;
+  let pendingPromotion = null;  // {from, to} awaiting a promotion choice
+
+  const boardEl = document.getElementById('board');
+  const statusEl = document.getElementById('status');
+  const capturedByWhiteEl = document.getElementById('capturedByWhite');
+  const capturedByBlackEl = document.getElementById('capturedByBlack');
+  const promoBackdrop = document.getElementById('promoBackdrop');
+  const promoChoices = document.getElementById('promoChoices');
+
+  // ---- rank/file labels (drawn once, outside the main render loop) ----
+  function initLabels() {
+    const ranksEl = document.getElementById('ranks');
+    const filesEl = document.getElementById('files');
+    for (let r = 8; r >= 1; r--) {
+      const s = document.createElement('span');
+      s.textContent = r;
+      ranksEl.appendChild(s);
+    }
+    for (const f of ['a','b','c','d','e','f','g','h']) {
+      const s = document.createElement('span');
+      s.textContent = f;
+      filesEl.appendChild(s);
+    }
+  }
+
+  // ==========================================================================
+  // Move generation
+  // ==========================================================================
+
+  // Pseudo-legal moves for the piece at (r,c) -- doesn't check whether
+  // the move leaves the mover's own king in check; see legalMovesFor()
+  // below for that filtering. Returns an array of {r, c, isEnPassant,
+  // isCastle: 'K'|'Q'|null}.
+  function pseudoMoves(bd, r, c) {
+    const piece = bd[idx(r, c)];
+    if (!piece) return [];
+    const { color, type } = piece;
+    const moves = [];
+
+    if (type === 'P') {
+      const dir = color === 'w' ? -1 : 1;
+      const startRow = color === 'w' ? 6 : 1;
+      const promoRow = color === 'w' ? 0 : 7;
+      const oneR = r + dir;
+      if (inBounds(oneR, c) && !bd[idx(oneR, c)]) {
+        moves.push({ r: oneR, c });
+        const twoR = r + 2 * dir;
+        if (r === startRow && !bd[idx(twoR, c)]) moves.push({ r: twoR, c });
+      }
+      for (const dc of [-1, 1]) {
+        const rr = oneR, cc = c + dc;
+        if (!inBounds(rr, cc)) continue;
+        const target = bd[idx(rr, cc)];
+        if (target && target.color !== color) {
+          moves.push({ r: rr, c: cc });
+        } else if (enPassantTarget && enPassantTarget[0] === rr && enPassantTarget[1] === cc) {
+          moves.push({ r: rr, c: cc, isEnPassant: true });
+        }
+      }
+    } else if (type === 'N') {
+      for (const [dr, dc] of KNIGHT_D) {
+        const rr = r + dr, cc = c + dc;
+        if (inBounds(rr, cc) && (!bd[idx(rr, cc)] || bd[idx(rr, cc)].color !== color)) moves.push({ r: rr, c: cc });
+      }
+    } else if (type === 'K') {
+      for (const [dr, dc] of KING_D) {
+        const rr = r + dr, cc = c + dc;
+        if (inBounds(rr, cc) && (!bd[idx(rr, cc)] || bd[idx(rr, cc)].color !== color)) moves.push({ r: rr, c: cc });
+      }
+      // Castling -- all conditions verified in Python before writing
+      // this: king/rook not yet moved (castleRights), squares between
+      // empty, and the king's start/pass-through/landing squares not
+      // attacked (checked separately in isLegalCastle below, since it
+      // needs the king's full path, not just pseudo-legality).
+      const row = color === 'w' ? 7 : 0;
+      if (r === row && c === 4 && castleRights[color].K && isLegalCastle(bd, color, 'K')) {
+        moves.push({ r: row, c: 6, isCastle: 'K' });
+      }
+      if (r === row && c === 4 && castleRights[color].Q && isLegalCastle(bd, color, 'Q')) {
+        moves.push({ r: row, c: 2, isCastle: 'Q' });
+      }
+    } else {
+      const dirs = type === 'B' ? BISHOP_D : type === 'R' ? ROOK_D : BISHOP_D.concat(ROOK_D);
+      for (const [dr, dc] of dirs) {
+        let rr = r + dr, cc = c + dc;
+        while (inBounds(rr, cc)) {
+          const target = bd[idx(rr, cc)];
+          if (!target) {
+            moves.push({ r: rr, c: cc });
+          } else {
+            if (target.color !== color) moves.push({ r: rr, c: cc });
+            break;
+          }
+          rr += dr; cc += dc;
+        }
+      }
+    }
+    return moves;
+  }
+
+  function isLegalCastle(bd, color, side) {
+    const row = color === 'w' ? 7 : 0;
+    const rookCol = side === 'K' ? 7 : 0;
+    const rook = bd[idx(row, rookCol)];
+    if (!rook || rook.color !== color || rook.type !== 'R') return false;
+    const between = side === 'K' ? [5, 6] : [1, 2, 3];
+    for (const c of between) if (bd[idx(row, c)]) return false;
+    const pathCols = side === 'K' ? [4, 5, 6] : [4, 3, 2];
+    for (const c of pathCols) if (isSquareAttacked(bd, row, c, opp(color))) return false;
+    return true;
+  }
+
+  // Simulates a move on a COPY of the board and returns the resulting
+  // board -- used both for legality-filtering (does this leave my own
+  // king in check?) and for actually committing a chosen move.
+  function simulateMove(bd, from, to, promoType) {
+    const next = bd.slice();
+    const piece = next[idx(from.r, from.c)];
+    let captured = next[idx(to.r, to.c)];
+
+    if (to.isEnPassant) {
+      // the captured pawn sits on the MOVING pawn's own row, at the
+      // destination's column -- not on the destination square itself.
+      captured = next[idx(from.r, to.c)];
+      next[idx(from.r, to.c)] = null;
+    }
+
+    next[idx(to.r, to.c)] = promoType ? { color: piece.color, type: promoType } : piece;
+    next[idx(from.r, from.c)] = null;
+
+    if (to.isCastle) {
+      const row = from.r;
+      if (to.isCastle === 'K') {
+        next[idx(row, 5)] = next[idx(row, 7)];
+        next[idx(row, 7)] = null;
+      } else {
+        next[idx(row, 3)] = next[idx(row, 0)];
+        next[idx(row, 0)] = null;
+      }
+    }
+    return { next, captured };
+  }
+
+  // Pseudo-moves filtered down to moves that don't leave the mover's own
+  // king in check (this is the pin/check-safety filter verified in
+  // Python -- simulate each candidate move, then check attack status).
+  function legalMovesFor(bd, r, c) {
+    const piece = bd[idx(r, c)];
+    if (!piece) return [];
+    const candidates = pseudoMoves(bd, r, c);
+    const legal = [];
+    for (const m of candidates) {
+      const { next } = simulateMove(bd, { r, c }, m);
+      const [kr, kc] = findKing(next, piece.color);
+      if (!isSquareAttacked(next, kr, kc, opp(piece.color))) legal.push(m);
+    }
+    return legal;
+  }
+
+  function allLegalMoves(bd, color) {
+    const out = [];
+    for (let i = 0; i < 64; i++) {
+      const p = bd[i];
+      if (p && p.color === color) {
+        const r = Math.floor(i / 8), c = i % 8;
+        for (const m of legalMovesFor(bd, r, c)) out.push({ from: { r, c }, to: m });
+      }
+    }
+    return out;
+  }
+
+  // ==========================================================================
+  // Rendering
+  // ==========================================================================
+  function render() {
+    boardEl.innerHTML = '';
+    const [wkr, wkc] = findKing(board, 'w');
+    const [bkr, bkc] = findKing(board, 'b');
+    const whiteInCheck = isSquareAttacked(board, wkr, wkc, 'b');
+    const blackInCheck = isSquareAttacked(board, bkr, bkc, 'w');
+
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 8; c++) {
+        const sq = document.createElement('div');
+        const isLight = (r + c) % 2 === 0;
+        sq.className = 'sq ' + (isLight ? 'light' : 'dark');
+
+        if (lastMove && ((lastMove.from.r === r && lastMove.from.c === c) || (lastMove.to.r === r && lastMove.to.c === c))) {
+          sq.classList.add('last-move');
+        }
+        if (selected && selected[0] === r && selected[1] === c) sq.classList.add('selected');
+        if ((whiteInCheck && wkr === r && wkc === c) || (blackInCheck && bkr === r && bkc === c)) {
+          sq.classList.add('in-check');
+        }
+
+        const piece = board[idx(r, c)];
+        if (piece) {
+          const span = document.createElement('span');
+          span.className = 'piece' + (piece.color === 'b' ? ' black-piece' : '');
+          span.textContent = PIECE_GLYPH[piece.color][piece.type];
+          sq.appendChild(span);
+        }
+
+        const legalHere = legalForSelected.find((m) => m.r === r && m.c === c);
+        if (legalHere) {
+          const marker = document.createElement('span');
+          // En passant captures land on an EMPTY square (that's the
+          // whole point of the rule), so "is there a piece here" alone
+          // would wrongly show it as a plain move instead of a capture.
+          const isCapture = !!piece || legalHere.isEnPassant;
+          marker.className = isCapture ? 'capture-ring' : 'legal-dot';
+          sq.appendChild(marker);
+        }
+
+        sq.addEventListener('click', () => onSquareClick(r, c));
+        boardEl.appendChild(sq);
+      }
+    }
+
+    statusEl.classList.toggle('check', whiteInCheck || blackInCheck);
+    renderCaptured();
+  }
+
+  function renderCaptured() {
+    capturedByWhiteEl.innerHTML = capturedByWhite.map((t) => PIECE_GLYPH.b[t]).join('');
+    capturedByBlackEl.innerHTML = capturedByBlack.map((t) => PIECE_GLYPH.w[t]).join('');
+  }
+
+  // ==========================================================================
+  // Interaction
+  // ==========================================================================
+  function onSquareClick(r, c) {
+    if (gameOver || pendingPromotion) return;
+
+    if (selected) {
+      const chosen = legalForSelected.find((m) => m.r === r && m.c === c);
+      if (chosen) {
+        makeMove(selected, chosen);
+        return;
+      }
+    }
+
+    const piece = board[idx(r, c)];
+    if (piece && piece.color === turn) {
+      selected = [r, c];
+      legalForSelected = legalMovesFor(board, r, c);
+    } else {
+      selected = null;
+      legalForSelected = [];
+    }
+    render();
+  }
+
+  function makeMove(from, to) {
+    const piece = board[idx(from[0], from[1])];
+    const promoRow = piece.color === 'w' ? 0 : 7;
+
+    if (piece.type === 'P' && to.r === promoRow) {
+      pendingPromotion = { from: { r: from[0], c: from[1] }, to };
+      showPromotionPicker(piece.color);
+      return;
+    }
+
+    finishMove({ r: from[0], c: from[1] }, to, null);
+  }
+
+  function showPromotionPicker(color) {
+    promoChoices.innerHTML = '';
+    for (const t of ['Q', 'R', 'B', 'N']) {
+      const btn = document.createElement('button');
+      btn.textContent = PIECE_GLYPH[color][t];
+      btn.addEventListener('click', () => {
+        promoBackdrop.hidden = true;
+        finishMove(pendingPromotion.from, pendingPromotion.to, t);
+        pendingPromotion = null;
+      });
+      promoChoices.appendChild(btn);
+    }
+    promoBackdrop.hidden = false;
+  }
+
+  function finishMove(from, to, promoType) {
+    const piece = board[idx(from.r, from.c)];
+    const { next, captured } = simulateMove(board, from, to, promoType);
+    board = next;
+
+    if (captured) {
+      if (piece.color === 'w') capturedByWhite.push(captured.type);
+      else capturedByBlack.push(captured.type);
+    }
+
+    // En passant target: only set immediately after a pawn's two-square
+    // opening move, and only for THIS move -- cleared otherwise, since
+    // the capture window is exactly one ply.
+    if (piece.type === 'P' && Math.abs(to.r - from.r) === 2) {
+      enPassantTarget = [(from.r + to.r) / 2, from.c];
+    } else {
+      enPassantTarget = null;
+    }
+
+    // Castle rights: lost permanently once the king or that rook moves
+    // (or that rook is captured -- checked via the rook no longer being
+    // on its home square, next time isLegalCastle runs).
+    if (piece.type === 'K') { castleRights[piece.color].K = false; castleRights[piece.color].Q = false; }
+    if (piece.type === 'R') {
+      const row = piece.color === 'w' ? 7 : 0;
+      if (from.r === row && from.c === 0) castleRights[piece.color].Q = false;
+      if (from.r === row && from.c === 7) castleRights[piece.color].K = false;
+    }
+
+    lastMove = { from, to };
+    selected = null;
+    legalForSelected = [];
+    turn = opp(turn);
+
+    const [kr, kc] = findKing(board, turn);
+    const inCheck = isSquareAttacked(board, kr, kc, opp(turn));
+    const legal = allLegalMoves(board, turn);
+
+    if (legal.length === 0) {
+      gameOver = true;
+      statusEl.textContent = inCheck
+        ? `Checkmate! ${opp(turn) === 'w' ? 'White' : 'Black'} wins.`
+        : "Stalemate — it's a draw.";
+    } else {
+      statusEl.textContent = (turn === 'w' ? 'White' : 'Black') + ' to move' + (inCheck ? ' — Check!' : '');
+    }
+
+    render();
+  }
+
+  function reset() {
+    board = newBoard();
+    turn = 'w';
+    selected = null;
+    legalForSelected = [];
+    enPassantTarget = null;
+    castleRights = { w: { K: true, Q: true }, b: { K: true, Q: true } };
+    lastMove = null;
+    capturedByWhite = [];
+    capturedByBlack = [];
+    gameOver = false;
+    pendingPromotion = null;
+    promoBackdrop.hidden = true;
+    statusEl.textContent = 'White to move';
+    render();
+  }
+
+  document.getElementById('resetBtn').addEventListener('click', reset);
+  initLabels();
+  render();
+</script>
+
+</body>
+</html>
