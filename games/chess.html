@@ -148,21 +148,37 @@
   }
 
   /* Plays right where a captured piece was standing, timed to the
-     capturing piece's arrival. Sized to exactly match that one square,
-     then scaled up a little past its own edges -- "extends outward a
-     tiny bit from the box" -- while fading out, rather than a glow that
-     stays contained within the square. */
+     capturing piece's arrival. Same 3-phase burst/hold/shrink shape and
+     comparable scale+glow intensity as this project's other explosion
+     effects (its meteor/diamond hits), not a small glow contained
+     inside the square -- a bright flash core expanding well past its
+     own edges, then settling, then fading away. */
   .capture-burst {
     position: absolute;
-    border-radius: 6px;
+    border-radius: 8px;
     pointer-events: none;
     z-index: 25;
-    background: radial-gradient(circle, rgba(217, 98, 43, 0.6) 0%, rgba(217, 98, 43, 0) 72%);
   }
-  .capture-burst.playing { animation: captureBurst 0.35s ease-out forwards; }
+  .capture-burst.playing { animation: captureBurst 0.6s ease-out forwards; }
   @keyframes captureBurst {
-    0%   { transform: scale(0.85); opacity: 1; }
-    100% { transform: scale(1.4); opacity: 0; }
+    0%   { transform: scale(1) rotate(0deg); background: rgba(255, 221, 140, 0.95); box-shadow: none; opacity: 1; }
+    22%  { transform: scale(2.6) rotate(10deg); background: rgba(255, 130, 30, 0.85); box-shadow: 0 0 70px 36px rgba(255, 120, 30, 0.75); opacity: 1; }
+    55%  { transform: scale(1.9) rotate(4deg); background: rgba(217, 98, 43, 0.55); box-shadow: 0 0 40px 20px rgba(217, 98, 43, 0.5); opacity: 1; }
+    100% { transform: scale(0.3) rotate(-8deg); background: rgba(217, 98, 43, 0); box-shadow: none; opacity: 0; }
+  }
+
+  /* A handful of small debris shards flung outward from the capture
+     point, same lightweight technique as this project's confetti but
+     scaled down and travelling a shorter distance -- a sharp "impact"
+     scatter, not a celebration. Created and animated directly via the
+     Web Animations API in spawnCaptureShards(), not CSS keyframes
+     (each one needs its own random direction/rotation). */
+  .capture-shard {
+    position: absolute;
+    width: 7px;
+    height: 7px;
+    pointer-events: none;
+    z-index: 26;
   }
   /* Both colors now render the same solid glyph (see PIECE_GLYPH's own
      comment) -- white vs. black is purely this CSS. White needs a dark
@@ -828,6 +844,38 @@
     burst.style.height = sqRect.height + 'px';
     boardEl.appendChild(burst);
     burst.addEventListener('animationend', () => burst.remove());
+
+    spawnCaptureShards(square, boardRect, sqRect);
+  }
+
+  const SHARD_COLORS = ['#ffdd8c', '#ff8c1e', '#d9622b', '#c0392b'];
+
+  function spawnCaptureShards(square, boardRect, sqRect) {
+    const centerX = sqRect.left - boardRect.left + sqRect.width / 2;
+    const centerY = sqRect.top - boardRect.top + sqRect.height / 2;
+
+    for (let i = 0; i < 9; i++) {
+      const angle = (i / 9) * Math.PI * 2 + (Math.random() * 0.5 - 0.25);
+      const distance = 26 + Math.random() * 24;   // short, sharp scatter -- not across the board
+      const dx = Math.cos(angle) * distance;
+      const dy = Math.sin(angle) * distance;
+
+      const shard = document.createElement('div');
+      shard.className = 'capture-shard';
+      shard.style.background = SHARD_COLORS[Math.floor(Math.random() * SHARD_COLORS.length)];
+      shard.style.left = (centerX - 3.5) + 'px';
+      shard.style.top = (centerY - 3.5) + 'px';
+      boardEl.appendChild(shard);
+
+      const spin = (Math.random() * 480 - 240) + 'deg';
+      shard.animate(
+        [
+          { transform: 'translate(0, 0) rotate(0deg) scale(1)', opacity: 1 },
+          { transform: `translate(${dx}px, ${dy}px) rotate(${spin}) scale(0.4)`, opacity: 0 },
+        ],
+        { duration: 400 + Math.random() * 200, easing: 'cubic-bezier(.2,.6,.3,1)', fill: 'forwards' }
+      ).finished.then(() => shard.remove());
+    }
   }
 
   // Click-to-move's entry point once a legal destination is chosen:
@@ -853,7 +901,7 @@
 
     if (capturedAt) {
       playCaptureBurst(capturedAt);
-      await wait(180);   // let the burst actually register before the board snaps to its post-capture state
+      await wait(500);   // matches the burst/shards' own ~0.6s duration, so render()'s innerHTML wipe doesn't cut them off mid-flight
     }
 
     animating = false;
