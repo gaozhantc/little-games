@@ -208,9 +208,9 @@
   }
   .crow-ellipsis {
     position: absolute;
-    font-size: 20px;
+    font-size: 32px;
     font-weight: 700;
-    letter-spacing: 1px;
+    letter-spacing: 2px;
     color: var(--ink-soft);
     pointer-events: none;
     z-index: 39;
@@ -1236,12 +1236,23 @@
     dots.style.left = '0px';
     dots.style.top = (flyY + 20) + 'px';
     document.body.appendChild(dots);
+    // Every keyframe's position below is the CROW'S OWN linear position
+    // at that same offset (startX + offset*distance), minus one fixed
+    // lag -- not independently-chosen numbers. That guarantees truly
+    // identical speed throughout, not just a matching total duration:
+    // verified in Python first, since the previous version (ramping in/
+    // out over arbitrary pixel amounts) turned out to move measurably
+    // faster than the crow during its main travel phase despite sharing
+    // the same duration.
+    const LAG = 46;
+    const distance = endX - startX;
+    const dotsPosAt = (offset) => (startX + offset * distance) - LAG;
     dots.animate(
       [
-        { transform: `translateX(${startX - 44}px)`, opacity: 0, offset: 0 },
-        { transform: `translateX(${startX - 4}px)`, opacity: 1, offset: 0.08 },
-        { transform: `translateX(${endX - 44}px)`, opacity: 1, offset: 0.92 },
-        { transform: `translateX(${endX - 4}px)`, opacity: 0, offset: 1 },
+        { transform: `translateX(${dotsPosAt(0)}px)`, opacity: 0, offset: 0 },
+        { transform: `translateX(${dotsPosAt(0.08)}px)`, opacity: 1, offset: 0.08 },
+        { transform: `translateX(${dotsPosAt(0.92)}px)`, opacity: 1, offset: 0.92 },
+        { transform: `translateX(${dotsPosAt(1)}px)`, opacity: 0, offset: 1 },
       ],
       { duration, delay: 150, easing: 'linear', fill: 'forwards' }
     ).finished.then(() => dots.remove());
