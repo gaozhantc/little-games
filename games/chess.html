@@ -222,7 +222,7 @@
   }
 
   .btn-row { display: flex; gap: 10px; }
-  #undoBtn {
+  #undoBtn, #changeBtn {
     background: var(--panel);
     color: var(--ink);
     border: 1px solid var(--border);
@@ -323,6 +323,51 @@
   }
   .msg-box button:hover { opacity: 0.9; }
 
+  /* ---------- Opening box: choose an opponent ---------- */
+  .menu-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.45);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    z-index: 50;
+  }
+  .menu-backdrop[hidden], .menu-choices[hidden] { display: none; }
+  .menu-box {
+    background: var(--panel);
+    border-radius: 20px;
+    padding: 40px 36px 32px;
+    width: 100%;
+    max-width: 520px;
+    min-height: 300px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 28px;
+    text-align: center;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+  }
+  .menu-box h2 { margin: 0; font-size: 24px; line-height: 1.3; }
+  .menu-choices { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; width: 100%; }
+  .menu-choices button {
+    flex: 1 1 130px;
+    background: var(--accent);
+    color: #fff;
+    border: none;
+    padding: 20px 14px;
+    border-radius: 14px;
+    font-size: 17px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .menu-choices button:hover { opacity: 0.9; }
+  #menuBackBtn { background: none; border: none; color: var(--ink-soft); font-size: 14px; cursor: pointer; padding: 6px 12px; }
+  #menuBackBtn:hover { color: var(--ink); }
+  .mode-label { font-size: 13px; color: var(--ink-soft); min-height: 16px; margin-top: -6px; }
+
   .rules { color: var(--ink-soft); font-size: 12px; text-align: center; max-width: 420px; line-height: 1.55; }
 </style>
 </head>
@@ -332,6 +377,7 @@
   <a class="back-link" href="../index.html">← Little Games</a>
   <h1>♞ Chess</h1>
   <div class="status" id="status">White to move</div>
+  <div class="mode-label" id="modeLabel"></div>
 
   <div class="board-wrap">
     <div class="ranks" id="ranks"></div>
@@ -360,10 +406,28 @@
   <div class="btn-row">
     <button type="button" id="undoBtn" disabled>Undo</button>
     <button type="button" id="resetBtn">New game</button>
+    <button type="button" id="changeBtn">Change opponent</button>
   </div>
   <p class="rules">
-    Standard chess rules — full legal move generation (pins and checks are enforced, not just suggested), castling (kingside/queenside, with all the usual conditions), en passant, and pawn promotion. Click a piece to see its legal moves highlighted, then click a destination. Undo takes back one move at a time, even after the game has ended. The game is a draw on stalemate, when the same position comes up 3 times, after 50 moves each with no capture or pawn move, or when neither side has enough pieces left to checkmate. Two players, same screen.
+    Standard chess rules — full legal move generation (pins and checks are enforced, not just suggested), castling (kingside/queenside, with all the usual conditions), en passant, and pawn promotion. Click a piece to see its legal moves highlighted, then click a destination. Undo takes back one move at a time, even after the game has ended. The game is a draw on stalemate, when the same position comes up 3 times, after 50 moves each with no capture or pawn move, or when neither side has enough pieces left to checkmate. Play a friend on the same screen, or play White against the bot; there, Undo takes back the bot's move and yours together.
   </p>
+</div>
+
+<!-- Shown when the page opens, and again from "Change opponent" -->
+<div class="menu-backdrop" id="menuBackdrop">
+  <div class="menu-box" role="dialog" aria-modal="true" aria-labelledby="menuTitle">
+    <h2 id="menuTitle">Play against a person or play against a bot?</h2>
+    <div class="menu-choices" id="menuOpponent">
+      <button type="button" id="pvpBtn">Player versus Player</button>
+      <button type="button" id="pvbBtn">Player versus Bot</button>
+    </div>
+    <div class="menu-choices" id="menuLevel" hidden>
+      <button type="button" data-level="easy">Easy</button>
+      <button type="button" data-level="medium">Medium</button>
+      <button type="button" data-level="hard">Hard</button>
+    </div>
+    <button type="button" id="menuBackBtn" hidden>Cancel</button>
+  </div>
 </div>
 
 <!-- Promotion picker, shown only when a pawn reaches the last rank -->
@@ -527,6 +591,9 @@
   let halfmoveClock = 0;        // single moves since the last capture or pawn move (100 = 50 each)
   let positionHistory = [];     // positionKey() of every position so far, for the repetition draw
   let undoStack = [];           // one snapshot() per move played, newest last
+  let mode = null;              // 'pvp' or 'bot'; null until chosen in the opening box
+  let botLevel = null;          // 'easy' | 'medium' | 'hard'
+  let gameId = 0;               // goes up on every reset, so a bot still thinking about an old game gives up
   let animating = false;        // true while a piece is mid-flight between two squares
 
   const boardEl = document.getElementById('board');
@@ -695,6 +762,30 @@
     return { next, captured };
   }
 
+  // En passant target: only set immediately after a pawn's two-square
+  // opening move, and only for THIS move -- cleared otherwise, since
+  // the capture window is exactly one ply.
+  function enPassantAfter(piece, from, to) {
+    return piece.type === 'P' && Math.abs(to.r - from.r) === 2 ? [(from.r + to.r) / 2, from.c] : null;
+  }
+
+  // Castle rights: lost permanently once the king or that rook moves,
+  // or that rook is captured on its home square (otherwise the OTHER
+  // rook could later move to that corner and castle illegally). Returns
+  // a new object rather than editing the old one.
+  function castleRightsAfter(rights, piece, from, to) {
+    const next = { w: { ...rights.w }, b: { ...rights.b } };
+    if (piece.type === 'K') next[piece.color] = { K: false, Q: false };
+    // Anything leaving or landing on a rook's home corner ends that right.
+    for (const sq of [from, to]) {
+      if (sq.r !== 0 && sq.r !== 7) continue;
+      const side = next[sq.r === 7 ? 'w' : 'b'];
+      if (sq.c === 0) side.Q = false;
+      if (sq.c === 7) side.K = false;
+    }
+    return next;
+  }
+
   // Pseudo-moves filtered down to moves that don't leave the mover's own
   // king in check (this is the pin/check-safety filter verified in
   // Python -- simulate each candidate move, then check attack status).
@@ -731,11 +822,11 @@
   // with the same options, so castling rights and en passant are part
   // of the key. En passant only counts when a pawn can legally make
   // that capture, not after every two-square pawn move.
-  function positionKey() {
-    const squares = board.map((p) => (p ? p.color + p.type : '--')).join('');
+  function positionKey(bd = board, side = turn) {
+    const squares = bd.map((p) => (p ? p.color + p.type : '--')).join('');
     const rights = ['w', 'b'].map((c) => `${+castleRights[c].K}${+castleRights[c].Q}`).join('');
-    const canEnPassant = enPassantTarget && allLegalMoves(board, turn).some((m) => m.to.isEnPassant);
-    return [squares, turn, rights, canEnPassant ? enPassantTarget.join() : '-'].join('|');
+    const canEnPassant = enPassantTarget && allLegalMoves(bd, side).some((m) => m.to.isEnPassant);
+    return [squares, side, rights, canEnPassant ? enPassantTarget.join() : '-'].join('|');
   }
 
   // Positions where no sequence of moves can ever give checkmate: bare
@@ -775,13 +866,18 @@
   }
 
   function undo() {
-    if (animating || pendingPromotion || undoStack.length === 0) return;
-    const prev = undoStack.pop();
+    if (animating || pendingPromotion || isBotTurn() || undoStack.length === 0) return;
+    let prev = undoStack.pop();
+    positionHistory.pop();
+    // Against the bot, go back to the player's own turn.
+    if (mode === 'bot' && prev.turn === BOT) {
+      prev = undoStack.pop();
+      positionHistory.pop();
+    }
     ({
       board, turn, enPassantTarget, lastMove, halfmoveClock, castleRights,
       capturedByWhite, capturedByBlack, promotionBonusWhite, promotionBonusBlack,
     } = prev);
-    positionHistory.pop();
     selected = null;
     legalForSelected = [];
     gameOver = false;
@@ -841,7 +937,7 @@
     }
 
     statusEl.classList.toggle('check', whiteInCheck || blackInCheck);
-    undoBtn.disabled = undoStack.length === 0;
+    undoBtn.disabled = undoStack.length === 0 || isBotTurn();
     renderCaptured();
   }
 
@@ -860,7 +956,7 @@
   // Interaction
   // ==========================================================================
   function onSquareClick(r, c) {
-    if (gameOver || pendingPromotion || !pinBackdrop.hidden || animating) return;
+    if (gameOver || pendingPromotion || !pinBackdrop.hidden || animating || isBotTurn()) return;
 
     if (selected) {
       const chosen = legalForSelected.find((m) => m.r === r && m.c === c);
@@ -1115,6 +1211,10 @@
     const promoRow = piece.color === 'w' ? 0 : 7;
 
     if (piece.type === 'P' && to.r === promoRow) {
+      if (isBotTurn()) {
+        finishMove({ r: from[0], c: from[1] }, to, 'Q');
+        return;
+      }
       pendingPromotion = { from: { r: from[0], c: from[1] }, to };
       showPromotionPicker(piece.color);
       return;
@@ -1137,6 +1237,11 @@
       promoChoices.appendChild(btn);
     }
     promoBackdrop.hidden = false;
+  }
+
+  function turnText() {
+    if (mode === 'bot') return turn === BOT ? "Bot's turn" : 'Your turn';
+    return (turn === 'w' ? 'White' : 'Black') + ' to move';
   }
 
   function finishMove(from, to, promoType) {
@@ -1162,28 +1267,8 @@
       else promotionBonusBlack += gain;
     }
 
-    // En passant target: only set immediately after a pawn's two-square
-    // opening move, and only for THIS move -- cleared otherwise, since
-    // the capture window is exactly one ply.
-    if (piece.type === 'P' && Math.abs(to.r - from.r) === 2) {
-      enPassantTarget = [(from.r + to.r) / 2, from.c];
-    } else {
-      enPassantTarget = null;
-    }
-
-    // Castle rights: lost permanently once the king or that rook moves,
-    // or that rook is captured on its home square (otherwise the OTHER
-    // rook could later move to that corner and castle illegally).
-    if (piece.type === 'K') { castleRights[piece.color].K = false; castleRights[piece.color].Q = false; }
-    if (piece.type === 'R') {
-      const row = piece.color === 'w' ? 7 : 0;
-      if (from.r === row && from.c === 0) castleRights[piece.color].Q = false;
-      if (from.r === row && from.c === 7) castleRights[piece.color].K = false;
-    }
-
-    const enemyHomeRow = piece.color === 'w' ? 0 : 7;
-    if (to.r === enemyHomeRow && to.c === 0) castleRights[opp(piece.color)].Q = false;
-    if (to.r === enemyHomeRow && to.c === 7) castleRights[opp(piece.color)].K = false;
+    enPassantTarget = enPassantAfter(piece, from, to);
+    castleRights = castleRightsAfter(castleRights, piece, from, to);
 
     // Captures and pawn moves can't be reversed, so they restart the count.
     halfmoveClock = captured || piece.type === 'P' ? 0 : halfmoveClock + 1;
@@ -1201,7 +1286,9 @@
     if (legal.length === 0) {
       gameOver = true;
       statusEl.textContent = inCheck
-        ? `Checkmate! ${opp(turn) === 'w' ? 'White' : 'Black'} wins.`
+        ? 'Checkmate! ' + (mode === 'bot'
+          ? (turn === BOT ? 'You win!' : 'The bot wins.')
+          : (turn === 'b' ? 'White' : 'Black') + ' wins.')
         : "Stalemate — it's a draw.";
       render();
       if (inCheck) {
@@ -1224,8 +1311,9 @@
       return;
     }
 
-    statusEl.textContent = (turn === 'w' ? 'White' : 'Black') + ' to move' + (inCheck ? ' — Check!' : '');
+    statusEl.textContent = turnText() + (inCheck ? ' — Check!' : '');
     render();
+    if (isBotTurn()) playBotMove();
   }
 
   // ---- Checkmate celebration -- ported verbatim from this project's
@@ -1269,6 +1357,7 @@
   function reset() {
     // A piece still in flight would otherwise land on the fresh board.
     if (animating) return;
+    gameId++;
     board = newBoard();
     turn = 'w';
     selected = null;
@@ -1288,9 +1377,270 @@
     confettiLayerEl.innerHTML = '';
     promoBackdrop.hidden = true;
     pinBackdrop.hidden = true;
-    statusEl.textContent = 'White to move';
+    statusEl.textContent = turnText();
     render();
   }
+
+  // ==========================================================================
+  // The bot. It plays Black and reuses the move rules above, so it can only
+  // ever choose legal moves. It always promotes to a queen.
+  //   easy   - looks at its own move only, and 3 times in 10 plays at random
+  //   medium - also considers your reply and any captures that follow
+  //   hard   - searches as deep as it can in HARD_THINK_MS
+  // ==========================================================================
+  const BOT = 'b';
+  const HARD_THINK_MS = 1500;
+  const MATE = 100000;
+  const BOT_VALUE = { P: 100, N: 320, B: 330, R: 500, Q: 900, K: 0 };
+
+  // How good each square is for each piece, from White's side (Black reads
+  // the same tables flipped top to bottom). KE is the king once few pieces
+  // are left, when it should come out and fight instead of hiding.
+  const SQUARE_BONUS = (() => {
+    const PAWN_BY_RANK = [0, 0, 5, 15, 25, 50, 90, 0];
+    const t = { P: [], N: [], B: [], R: [], Q: [], K: [], KE: [] };
+    for (let i = 0; i < 64; i++) {
+      const row = Math.floor(i / 8), col = i % 8, rank = 7 - row;
+      const midCol = 3.5 - Math.abs(col - 3.5);         // 0 at the edge, 3 in the middle
+      const middle = midCol + 3.5 - Math.abs(row - 3.5);
+      t.P.push(PAWN_BY_RANK[rank] + (midCol === 3 ? (rank >= 3 ? 15 : rank === 1 ? -15 : 0) : 0));
+      t.N.push(middle * 10 - 30);
+      t.B.push(middle * 5 - 10 - (rank === 0 ? 10 : 0));
+      t.R.push((rank === 6 ? 15 : 0) + (midCol === 3 ? 5 : 0));
+      t.Q.push(middle * 2);
+      t.K.push(rank === 0 ? (col === 2 || col === 6 ? 30 : midCol <= 1 ? 20 : 0) : -20 * Math.min(rank, 3));
+      t.KE.push(middle * 8);
+    }
+    return t;
+  })();
+
+  // Score of a position for `color`, in hundredths of a pawn.
+  function evaluate(bd, color) {
+    let score = 0, pieces = 0, wk = 0, bk = 0;
+    for (let i = 0; i < 64; i++) {
+      const p = bd[i];
+      if (!p) continue;
+      if (p.type === 'K') { if (p.color === 'w') wk = i; else bk = i; continue; }
+      if (p.type !== 'P') pieces += BOT_VALUE[p.type];
+      const v = BOT_VALUE[p.type] + SQUARE_BONUS[p.type][p.color === 'w' ? i : i ^ 56];
+      score += p.color === 'w' ? v : -v;
+    }
+    const endgame = pieces <= 2600;
+    const kingTable = endgame ? SQUARE_BONUS.KE : SQUARE_BONUS.K;
+    const material = score;
+    score += kingTable[wk] - kingTable[bk ^ 56];
+    if (endgame && Math.abs(material) >= 400) {
+      // Clearly winning: drive the losing king to the edge and bring the
+      // other king closer, which is how the basic checkmates are done.
+      const loser = material > 0 ? bk : wk;
+      const lr = Math.floor(loser / 8), lc = loser % 8;
+      const apart = Math.abs(Math.floor(wk / 8) - Math.floor(bk / 8)) + Math.abs(wk % 8 - bk % 8);
+      const push = 10 * (Math.abs(lr - 3.5) + Math.abs(lc - 3.5)) + 4 * (14 - apart);
+      score += material > 0 ? push : -push;
+    }
+    return color === 'w' ? score : -score;
+  }
+
+  // Every legal move from a position, each with the position it leads to,
+  // most promising captures first (that makes the search much faster).
+  // pseudoMoves() reads these two globals; callers go through
+  // withRulesRestored() so the real game never sees the change.
+  function botMoves(pos, capturesOnly) {
+    enPassantTarget = pos.enPassant;
+    castleRights = pos.rights;
+    const moves = [];
+    for (let i = 0; i < 64; i++) {
+      const piece = pos.bd[i];
+      if (!piece || piece.color !== pos.color) continue;
+      const from = { r: Math.floor(i / 8), c: i % 8 };
+      for (const to of pseudoMoves(pos.bd, from.r, from.c)) {
+        const promo = piece.type === 'P' && (to.r === 0 || to.r === 7) ? 'Q' : null;
+        const target = to.isEnPassant ? 'P' : pos.bd[idx(to.r, to.c)] && pos.bd[idx(to.r, to.c)].type;
+        if (capturesOnly && !target && !promo) continue;
+        const order = (target ? 10 * BOT_VALUE[target] - BOT_VALUE[piece.type] + 1000 : 0) + (promo ? 9000 : 0);
+        moves.push({ from, to, promo, piece, target, order });
+      }
+    }
+    return moves.sort((a, b) => b.order - a.order);
+  }
+
+  // The position after a move, or null if it would leave the mover's own
+  // king attacked (so the move isn't legal).
+  function botPlay(pos, m) {
+    const { next } = simulateMove(pos.bd, m.from, m.to, m.promo);
+    const [kr, kc] = findKing(next, pos.color);
+    if (isSquareAttacked(next, kr, kc, opp(pos.color))) return null;
+    return {
+      bd: next, color: opp(pos.color),
+      enPassant: enPassantAfter(m.piece, m.from, m.to),
+      rights: castleRightsAfter(pos.rights, m.piece, m.from, m.to),
+    };
+  }
+
+  // Keeps following captures past the end of the search, so the bot doesn't
+  // stop halfway through a trade and think it has won a piece.
+  function searchCaptures(pos, alpha, beta, tick) {
+    tick();
+    const standing = evaluate(pos.bd, pos.color);
+    if (standing >= beta) return standing;
+    if (standing > alpha) alpha = standing;
+    for (const m of botMoves(pos, true)) {
+      const child = botPlay(pos, m);
+      if (!child) continue;
+      const score = -searchCaptures(child, -beta, -alpha, tick);
+      if (score >= beta) return score;
+      if (score > alpha) alpha = score;
+    }
+    return alpha;
+  }
+
+  // Standard alpha-beta search: the best score the side to move can force.
+  function search(pos, depth, alpha, beta, ply, tick) {
+    tick();
+    const [kr, kc] = findKing(pos.bd, pos.color);
+    const inCheck = isSquareAttacked(pos.bd, kr, kc, opp(pos.color));
+    if (inCheck && ply < 12) depth++;   // never stop the search while in check
+    if (depth <= 0) return searchCaptures(pos, alpha, beta, tick);
+    let anyLegal = false;
+    for (const m of botMoves(pos, false)) {
+      const child = botPlay(pos, m);
+      if (!child) continue;
+      anyLegal = true;
+      const score = -search(child, depth - 1, -beta, -alpha, ply + 1, tick);
+      if (score >= beta) return score;
+      if (score > alpha) alpha = score;
+    }
+    if (!anyLegal) return inCheck ? ply - MATE : 0;   // sooner mates score higher
+    return alpha;
+  }
+
+  function withRulesRestored(fn) {
+    const saved = [enPassantTarget, castleRights];
+    try { return fn(); } finally { [enPassantTarget, castleRights] = saved; }
+  }
+
+  // Would this move draw the game, or start repeating a position?
+  function leadsToDraw(m, child) {
+    if (isInsufficientMaterial(child.bd)) return true;
+    if (!m.target && m.piece.type !== 'P' && halfmoveClock >= 99) return true;
+    enPassantTarget = child.enPassant;
+    castleRights = child.rights;
+    return positionHistory.includes(positionKey(child.bd, child.color));
+  }
+
+  // Picks a move for the side to play. Resolves to null if the game was
+  // restarted while it was thinking.
+  async function chooseBotMove(level, thinkMs = HARD_THINK_MS) {
+    const id = gameId;
+    const root = { bd: board, color: turn, enPassant: enPassantTarget, rights: castleRights };
+    const options = withRulesRestored(() => botMoves(root, false)
+      .map((m) => ({ m, child: botPlay(root, m) }))
+      .filter((o) => o.child)
+      .map((o) => ({ ...o, draw: leadsToDraw(o.m, o.child), score: 0, shuffle: Math.random() })));
+    options.sort((a, b) => b.m.order - a.m.order || a.shuffle - b.shuffle);
+    const best = () => options.reduce((a, b) => (b.score > a.score ? b : a)).m;
+
+    if (level === 'easy') {
+      if (Math.random() < 0.3) return options[Math.floor(Math.random() * options.length)].m;
+      for (const o of options) o.score = -evaluate(o.child.bd, o.child.color) + Math.random() * 80;
+      return best();
+    }
+
+    if (level === 'medium') {
+      withRulesRestored(() => {
+        for (const o of options) {
+          o.score = (o.draw ? 0 : -search(o.child, 1, -Infinity, Infinity, 1, () => {})) + Math.random() * 40;
+        }
+      });
+      return best();
+    }
+
+    // Hard: search 1 move deep, then 2, then 3... until time runs out, and
+    // play the best move found so far. Trying the previous round's best move
+    // first is what makes the deeper rounds affordable.
+    const deadline = performance.now() + thinkMs;
+    const OUT_OF_TIME = {};
+    let nodes = 0;
+    let lastPause = performance.now();
+    for (let depth = 1; depth <= 20; depth++) {
+      const tick = () => {
+        if (depth > 1 && (++nodes & 255) === 0 && performance.now() > deadline) throw OUT_OF_TIME;
+      };
+      let alpha = -Infinity, bestIndex = 0;
+      let finished = true;
+      for (let i = 0; i < options.length; i++) {
+        const o = options[i];
+        try {
+          const score = o.draw ? 0 : withRulesRestored(() => -search(o.child, depth - 1, -Infinity, -alpha, 1, tick));
+          if (score > alpha) { alpha = score; bestIndex = i; }
+        } catch (e) {
+          if (e !== OUT_OF_TIME) throw e;
+          finished = false;
+          break;
+        }
+        if (performance.now() - lastPause > 40) {   // let the page respond to clicks
+          await wait(0);
+          if (id !== gameId) return null;
+          lastPause = performance.now();
+        }
+      }
+      // Safe to use even from an unfinished round: the previous best was
+      // tried first, so anything that replaced it really did score higher.
+      options.unshift(options.splice(bestIndex, 1)[0]);
+      if (!finished || options.length === 1 || Math.abs(alpha) > MATE - 100) break;
+    }
+    return options[0].m;
+  }
+
+  function isBotTurn() { return mode === 'bot' && turn === BOT && !gameOver; }
+
+  async function playBotMove() {
+    const id = gameId;
+    statusEl.textContent = 'Bot is thinking…' + (statusEl.classList.contains('check') ? ' (in check)' : '');
+    // At least a short pause, so an instant reply doesn't feel abrupt.
+    const [m] = await Promise.all([chooseBotMove(botLevel), wait(500)]);
+    if (id !== gameId || !m) return;
+    animateAndMove([m.from.r, m.from.c], m.to);
+  }
+
+  // ==========================================================================
+  // Opening box: who are you playing against?
+  // ==========================================================================
+  const menuBackdrop = document.getElementById('menuBackdrop');
+  const menuTitle = document.getElementById('menuTitle');
+  const menuOpponent = document.getElementById('menuOpponent');
+  const menuLevel = document.getElementById('menuLevel');
+  const menuBackBtn = document.getElementById('menuBackBtn');
+
+  function showMenu(choosingLevel) {
+    menuTitle.textContent = choosingLevel ? 'Choose a level' : 'Play against a person or play against a bot?';
+    menuOpponent.hidden = choosingLevel;
+    menuLevel.hidden = !choosingLevel;
+    // Back from the levels; Cancel only if there's a game to return to.
+    menuBackBtn.textContent = choosingLevel ? '← Back' : 'Cancel';
+    menuBackBtn.hidden = !choosingLevel && !mode;
+    menuBackdrop.hidden = false;
+  }
+
+  async function startGame(newMode, level) {
+    menuBackdrop.hidden = true;
+    while (animating) await wait(30);   // a bot move may still be landing
+    mode = newMode;
+    botLevel = level;
+    document.getElementById('modeLabel').textContent = mode === 'bot'
+      ? `You (White) vs Bot (Black) · ${level[0].toUpperCase()}${level.slice(1)}`
+      : 'Player vs Player';
+    reset();
+  }
+
+  document.getElementById('pvpBtn').addEventListener('click', () => startGame('pvp', null));
+  document.getElementById('pvbBtn').addEventListener('click', () => showMenu(true));
+  for (const btn of menuLevel.children) btn.addEventListener('click', () => startGame('bot', btn.dataset.level));
+  menuBackBtn.addEventListener('click', () => {
+    if (menuLevel.hidden) menuBackdrop.hidden = true;
+    else showMenu(false);
+  });
+  document.getElementById('changeBtn').addEventListener('click', () => showMenu(false));
 
   document.getElementById('resetBtn').addEventListener('click', reset);
   undoBtn.addEventListener('click', undo);
