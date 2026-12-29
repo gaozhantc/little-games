@@ -182,39 +182,6 @@
     z-index: 33;
   }
 
-  /* Stalemate's own gag, played once via playStalemateGag(). The
-     facepalm sits just outside the board on the right (left:
-     calc(100% + ...) against confetti-layer's own box, which lines up
-     exactly with .board's -- see confetti-layer's own setup) --
-     2.5 squares (56px each = 140px) wide and tall, popping in with a
-     little bounce via its own animate() call, not this stylesheet. */
-  .facepalm {
-    position: absolute;
-    left: calc(100% + 16px);
-    top: 50%;
-    font-size: 140px;
-    line-height: 1;
-    pointer-events: none;
-    z-index: 40;
-  }
-  /* Pawn-sized -- 36px matches every piece's own font-size on this
-     board (nothing here differentiates piece sizes by type at all). */
-  .crow {
-    position: absolute;
-    font-size: 36px;
-    line-height: 1;
-    pointer-events: none;
-    z-index: 40;
-  }
-  .crow-ellipsis {
-    position: absolute;
-    font-size: 32px;
-    font-weight: 700;
-    letter-spacing: 2px;
-    color: var(--ink-soft);
-    pointer-events: none;
-    z-index: 39;
-  }
   /* Both colors now render the same solid glyph (see PIECE_GLYPH's own
      comment) -- white vs. black is purely this CSS. White needs a dark
      outline to read against the light square color; black already has
@@ -246,6 +213,19 @@
     border: 4px solid var(--capture-ring);
     z-index: 1;
   }
+
+  .btn-row { display: flex; gap: 10px; }
+  #undoBtn {
+    background: var(--panel);
+    color: var(--ink);
+    border: 1px solid var(--border);
+    padding: 10px 22px;
+    border-radius: 10px;
+    font-size: 14px;
+    font-weight: 500;
+    cursor: pointer;
+  }
+  #undoBtn:disabled { opacity: 0.45; cursor: default; }
 
   #resetBtn {
     background: var(--accent);
@@ -372,9 +352,12 @@
     <span class="captured-points" id="pointsByBlack"></span>
   </div>
 
-  <button type="button" id="resetBtn">New game</button>
+  <div class="btn-row">
+    <button type="button" id="undoBtn" disabled>Undo</button>
+    <button type="button" id="resetBtn">New game</button>
+  </div>
   <p class="rules">
-    Standard chess rules — full legal move generation (pins and checks are enforced, not just suggested), castling (kingside/queenside, with all the usual conditions), en passant, and pawn promotion. Click a piece to see its legal moves highlighted, then click a destination. Two players, same screen.
+    Standard chess rules — full legal move generation (pins and checks are enforced, not just suggested), castling (kingside/queenside, with all the usual conditions), en passant, and pawn promotion. Click a piece to see its legal moves highlighted, then click a destination. Undo takes back one move at a time, even after the game has ended. The game is a draw on stalemate, when the same position comes up 3 times, after 50 moves each with no capture or pawn move, or when neither side has enough pieces left to checkmate. Two players, same screen.
   </p>
 </div>
 
@@ -536,6 +519,9 @@
   let promotionBonusBlack = 0;
   let gameOver = false;
   let pendingPromotion = null;  // {from, to} awaiting a promotion choice
+  let halfmoveClock = 0;        // single moves since the last capture or pawn move (100 = 50 each)
+  let positionHistory = [];     // positionKey() of every position so far, for the repetition draw
+  let undoStack = [];           // one snapshot() per move played, newest last
   let animating = false;        // true while a piece is mid-flight between two squares
 
   const boardEl = document.getElementById('board');
@@ -562,6 +548,7 @@
     };
   }
   const statusEl = document.getElementById('status');
+  const undoBtn = document.getElementById('undoBtn');
   const pointsByWhiteEl = document.getElementById('pointsByWhite');
   const pointsByBlackEl = document.getElementById('pointsByBlack');
   const promoBackdrop = document.getElementById('promoBackdrop');
@@ -732,6 +719,74 @@
   }
 
   // ==========================================================================
+  // Draws (other than stalemate) and undo
+  // ==========================================================================
+
+  // Two positions only count as "the same" if the same side is to move
+  // with the same options, so castling rights and en passant are part
+  // of the key. En passant only counts when a pawn can legally make
+  // that capture, not after every two-square pawn move.
+  function positionKey() {
+    const squares = board.map((p) => (p ? p.color + p.type : '--')).join('');
+    const rights = ['w', 'b'].map((c) => `${+castleRights[c].K}${+castleRights[c].Q}`).join('');
+    const canEnPassant = enPassantTarget && allLegalMoves(board, turn).some((m) => m.to.isEnPassant);
+    return [squares, turn, rights, canEnPassant ? enPassantTarget.join() : '-'].join('|');
+  }
+
+  // Positions where no sequence of moves can ever give checkmate: bare
+  // kings, one lone knight or bishop, or only bishops that all stand on
+  // the same square colour. (Two knights stay playable: that mate can't
+  // be forced, but it can happen.)
+  function isInsufficientMaterial(bd) {
+    const extras = [];
+    bd.forEach((p, i) => {
+      if (p && p.type !== 'K') extras.push({ type: p.type, shade: (Math.floor(i / 8) + i % 8) % 2 });
+    });
+    if (extras.length === 0) return true;
+    if (extras.length === 1) return extras[0].type === 'N' || extras[0].type === 'B';
+    return extras.every((e) => e.type === 'B' && e.shade === extras[0].shade);
+  }
+
+  function drawReason() {
+    if (isInsufficientMaterial(board)) return 'not enough pieces left to checkmate';
+    const current = positionHistory[positionHistory.length - 1];
+    if (positionHistory.filter((k) => k === current).length >= 3) return 'same position 3 times';
+    if (halfmoveClock >= 100) return '50 moves with no capture or pawn move';
+    return null;
+  }
+
+  // Everything finishMove() changes, copied before it changes it.
+  // `board` itself is safe to keep by reference: moves always build a
+  // new array rather than editing the old one.
+  function snapshot() {
+    return {
+      board, turn, enPassantTarget, lastMove, halfmoveClock,
+      castleRights: { w: { ...castleRights.w }, b: { ...castleRights.b } },
+      capturedByWhite: capturedByWhite.slice(),
+      capturedByBlack: capturedByBlack.slice(),
+      promotionBonusWhite, promotionBonusBlack,
+      status: statusEl.textContent,
+    };
+  }
+
+  function undo() {
+    if (animating || pendingPromotion || undoStack.length === 0) return;
+    const prev = undoStack.pop();
+    ({
+      board, turn, enPassantTarget, lastMove, halfmoveClock, castleRights,
+      capturedByWhite, capturedByBlack, promotionBonusWhite, promotionBonusBlack,
+    } = prev);
+    positionHistory.pop();
+    selected = null;
+    legalForSelected = [];
+    gameOver = false;
+    confettiLayerEl.innerHTML = '';
+    pinBackdrop.hidden = true;
+    statusEl.textContent = prev.status;
+    render();
+  }
+
+  // ==========================================================================
   // Rendering
   // ==========================================================================
   function render() {
@@ -781,6 +836,7 @@
     }
 
     statusEl.classList.toggle('check', whiteInCheck || blackInCheck);
+    undoBtn.disabled = undoStack.length === 0;
     renderCaptured();
   }
 
@@ -1079,6 +1135,7 @@
   }
 
   function finishMove(from, to, promoType) {
+    undoStack.push(snapshot());
     const piece = board[idx(from.r, from.c)];
     const { next, captured } = simulateMove(board, from, to, promoType);
     board = next;
@@ -1109,9 +1166,9 @@
       enPassantTarget = null;
     }
 
-    // Castle rights: lost permanently once the king or that rook moves
-    // (or that rook is captured -- checked via the rook no longer being
-    // on its home square, next time isLegalCastle runs).
+    // Castle rights: lost permanently once the king or that rook moves,
+    // or that rook is captured on its home square (otherwise the OTHER
+    // rook could later move to that corner and castle illegally).
     if (piece.type === 'K') { castleRights[piece.color].K = false; castleRights[piece.color].Q = false; }
     if (piece.type === 'R') {
       const row = piece.color === 'w' ? 7 : 0;
@@ -1119,10 +1176,18 @@
       if (from.r === row && from.c === 7) castleRights[piece.color].K = false;
     }
 
+    const enemyHomeRow = piece.color === 'w' ? 0 : 7;
+    if (to.r === enemyHomeRow && to.c === 0) castleRights[opp(piece.color)].Q = false;
+    if (to.r === enemyHomeRow && to.c === 7) castleRights[opp(piece.color)].K = false;
+
+    // Captures and pawn moves can't be reversed, so they restart the count.
+    halfmoveClock = captured || piece.type === 'P' ? 0 : halfmoveClock + 1;
+
     lastMove = { from, to };
     selected = null;
     legalForSelected = [];
     turn = opp(turn);
+    positionHistory.push(positionKey());
 
     const [kr, kc] = findKing(board, turn);
     const inCheck = isSquareAttacked(board, kr, kc, opp(turn));
@@ -1141,9 +1206,16 @@
         // render() won't run again once gameOver blocks further clicks.
         boardEl.children[idx(kr, kc)].classList.add('win');
         celebrate();
-      } else {
-        playStalemateGag();
       }
+      return;
+    }
+
+    // Checked after checkmate, which wins even on the 50th move.
+    const draw = drawReason();
+    if (draw) {
+      gameOver = true;
+      statusEl.textContent = `Draw — ${draw}.`;
+      render();
       return;
     }
 
@@ -1189,93 +1261,9 @@
     setTimeout(() => { confettiLayerEl.innerHTML = ''; }, 1600);
   }
 
-  // ---- Stalemate's own gag, played once instead of celebrate() when
-  // the game ends with no legal moves but NOT in check. A facepalm
-  // pops up beside the board, and a pawn-sized crow flies straight
-  // across it with "..." trailing a short distance behind -- the
-  // board's own awkward-silence reaction to a drawn-out draw. ----
-  function playStalemateGag() {
-    confettiLayerEl.innerHTML = '';
-    const boardRect = boardEl.getBoundingClientRect();
-
-    const facepalm = document.createElement('div');
-    facepalm.className = 'facepalm';
-    facepalm.textContent = '🤦';
-    confettiLayerEl.appendChild(facepalm);
-    facepalm.animate(
-      [
-        { transform: 'translateY(-50%) scale(0) rotate(-10deg)', opacity: 0, offset: 0 },
-        { transform: 'translateY(-50%) scale(1.15) rotate(4deg)', opacity: 1, offset: 0.6 },
-        { transform: 'translateY(-50%) scale(1) rotate(0deg)', opacity: 1, offset: 1 },
-      ],
-      { duration: 600, easing: 'ease-out', fill: 'forwards' }
-    );
-    setTimeout(() => facepalm.remove(), 2400);
-
-    // Flies across the WHOLE SCREEN, not just the board's own width --
-    // appended to the page body with position:fixed (overriding .crow's own
-    // position:absolute via inline style, which always wins regardless
-    // of stylesheet specificity) so its coordinates are relative to the
-    // VIEWPORT directly, and window.innerWidth is the real travel span
-    // no matter where the board happens to sit on the page. Vertically
-    // it still flies roughly level with the board, just starting and
-    // ending fully off either edge of the actual screen.
-    const flyY = boardRect.top + boardRect.height * 0.3;
-    const startX = -60, endX = window.innerWidth + 60;
-    // Same rough speed as before (px/ms), just applied to a much longer
-    // distance now -- a fixed duration would either crawl on a wide
-    // desktop screen or zip by instantly on a narrow one.
-    const duration = (endX - startX) / 0.35;
-
-    const crow = document.createElement('div');
-    crow.className = 'crow';
-    crow.textContent = '🐦‍⬛';   // the "black bird" ZWJ sequence -- Unicode's own crow
-    crow.style.position = 'fixed';
-    crow.style.left = '0px';
-    crow.style.top = flyY + 'px';
-    document.body.appendChild(crow);
-    crow.animate(
-      [
-        { transform: `translateX(${startX}px) scaleX(-1)`, offset: 0 },
-        { transform: `translateX(${endX}px) scaleX(-1)`, offset: 1 },
-      ],
-      { duration, easing: 'linear', fill: 'forwards' }
-    ).finished.then(() => crow.remove());
-
-    // Trails a short, fixed distance behind the crow's own path the
-    // whole flight -- its own animation starts a little later (delay)
-    // and covers the same ground, so it visibly lags rather than
-    // tracking the crow exactly. Same fixed-to-the-viewport treatment.
-    const dots = document.createElement('div');
-    dots.className = 'crow-ellipsis';
-    dots.textContent = '···';
-    dots.style.position = 'fixed';
-    dots.style.left = '0px';
-    dots.style.top = (flyY + 20) + 'px';
-    document.body.appendChild(dots);
-    // Every keyframe's position below is the CROW'S OWN linear position
-    // at that same offset (startX + offset*distance), minus one fixed
-    // lag -- not independently-chosen numbers. That guarantees truly
-    // identical speed throughout, not just a matching total duration:
-    // verified in Python first, since the previous version (ramping in/
-    // out over arbitrary pixel amounts) turned out to move measurably
-    // faster than the crow during its main travel phase despite sharing
-    // the same duration.
-    const LAG = 46;
-    const distance = endX - startX;
-    const dotsPosAt = (offset) => (startX + offset * distance) - LAG;
-    dots.animate(
-      [
-        { transform: `translateX(${dotsPosAt(0)}px)`, opacity: 0, offset: 0 },
-        { transform: `translateX(${dotsPosAt(0.08)}px)`, opacity: 1, offset: 0.08 },
-        { transform: `translateX(${dotsPosAt(0.92)}px)`, opacity: 1, offset: 0.92 },
-        { transform: `translateX(${dotsPosAt(1)}px)`, opacity: 0, offset: 1 },
-      ],
-      { duration, delay: 150, easing: 'linear', fill: 'forwards' }
-    ).finished.then(() => dots.remove());
-  }
-
   function reset() {
+    // A piece still in flight would otherwise land on the fresh board.
+    if (animating) return;
     board = newBoard();
     turn = 'w';
     selected = null;
@@ -1289,7 +1277,9 @@
     promotionBonusBlack = 0;
     gameOver = false;
     pendingPromotion = null;
-    animating = false;
+    halfmoveClock = 0;
+    undoStack = [];
+    positionHistory = [positionKey()];
     confettiLayerEl.innerHTML = '';
     promoBackdrop.hidden = true;
     pinBackdrop.hidden = true;
@@ -1298,6 +1288,8 @@
   }
 
   document.getElementById('resetBtn').addEventListener('click', reset);
+  undoBtn.addEventListener('click', undo);
+  positionHistory = [positionKey()];
   initLabels();
   render();
 </script>
