@@ -16,16 +16,22 @@
   }
 
   const CHECK_EVERY = location.protocol === 'file:' ? 1000 : 30000;
+  const CONFIRM_AFTER = 1500;   // how soon to double-check a change once one is seen
   const RELOADED_FOR = 'reloaded-for:' + location.pathname;
   const loaded = document.lastModified;
   let previous = loaded;
   let updateReady = null;   // modified time of the newer version, once seen
+  let confirming = false;   // true while an early double-check is pending
   let frame = null;
+  let frameStarted = 0;
   let button = null;
 
   function check() {
     if (document.hidden || updateReady || !document.body) return;
+    // Let a slow check finish rather than restarting it, unless it's stuck.
+    if (frame && performance.now() - frameStarted < 10000) return;
     if (frame) frame.remove();
+    frameStarted = performance.now();
     frame = document.createElement('iframe');
     frame.hidden = true;
     const url = new URL(location.href);
@@ -46,6 +52,15 @@
     if (seen !== loaded && seen === previous && sessionStorage.getItem(RELOADED_FOR) !== seen) {
       updateReady = seen;
       refreshWhenFree();
+    }
+    // Don't wait for the next regular check: someone may have only just
+    // come back to this page (checks stop while it's hidden or covered).
+    // One early check only, then back to the regular pace.
+    else if (seen !== loaded && seen !== previous && !confirming) {
+      confirming = true;
+      setTimeout(check, CONFIRM_AFTER);
+    } else {
+      confirming = false;
     }
     previous = seen;
   });
@@ -72,4 +87,5 @@
 
   setInterval(check, CHECK_EVERY);
   document.addEventListener('visibilitychange', check);
+  window.addEventListener('focus', check);
 })();
