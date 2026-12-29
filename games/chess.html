@@ -409,7 +409,7 @@
     <button type="button" id="changeBtn">Change opponent</button>
   </div>
   <p class="rules">
-    Standard chess rules — full legal move generation (pins and checks are enforced, not just suggested), castling (kingside/queenside, with all the usual conditions), en passant, and pawn promotion. Click a piece to see its legal moves highlighted, then click a destination. Undo takes back one move at a time, even after the game has ended. The game is a draw on stalemate, when the same position comes up 3 times, after 50 moves each with no capture or pawn move, or when neither side has enough pieces left to checkmate. Play a friend on the same screen, or play White against the bot; there, Undo takes back the bot's move and yours together.
+    Standard chess rules — full legal move generation (pins and checks are enforced, not just suggested), castling (kingside/queenside, with all the usual conditions), en passant, and pawn promotion. Click a piece to see its legal moves highlighted, then click a destination. Undo takes back one move at a time, even after the game has ended. The game is a draw on stalemate, when the same position comes up 3 times, after 50 moves each with no capture or pawn move, or when neither side has enough pieces left to checkmate. Play a friend on the same screen, or play White against the bot; there, Undo takes back the bot's move and yours together. The top level is the real Stockfish 10 chess engine, stronger than any human player (free software, <a href="stockfish/README.md">GPL v3</a>).
   </p>
 </div>
 
@@ -425,6 +425,7 @@
       <button type="button" data-level="easy">Easy</button>
       <button type="button" data-level="medium">Medium</button>
       <button type="button" data-level="hard">Hard</button>
+      <button type="button" data-level="stockfish">Stockfish</button>
     </div>
     <button type="button" id="menuBackBtn" hidden>Cancel</button>
   </div>
@@ -592,7 +593,7 @@
   let positionHistory = [];     // positionKey() of every position so far, for the repetition draw
   let undoStack = [];           // one snapshot() per move played, newest last
   let mode = null;              // 'pvp' or 'bot'; null until chosen in the opening box
-  let botLevel = null;          // 'easy' | 'medium' | 'hard'
+  let botLevel = null;          // 'easy' | 'medium' | 'hard' | 'stockfish'
   let gameId = 0;               // goes up on every reset, so a bot still thinking about an old game gives up
   let animating = false;        // true while a piece is mid-flight between two squares
 
@@ -1212,7 +1213,7 @@
 
     if (piece.type === 'P' && to.r === promoRow) {
       if (isBotTurn()) {
-        finishMove({ r: from[0], c: from[1] }, to, 'Q');
+        finishMove({ r: from[0], c: from[1] }, to, to.botPromo || 'Q');
         return;
       }
       pendingPromotion = { from: { r: from[0], c: from[1] }, to };
@@ -1273,7 +1274,7 @@
     // Captures and pawn moves can't be reversed, so they restart the count.
     halfmoveClock = captured || piece.type === 'P' ? 0 : halfmoveClock + 1;
 
-    lastMove = { from, to };
+    lastMove = { from, to, promo: promoType };
     selected = null;
     legalForSelected = [];
     turn = opp(turn);
@@ -1383,10 +1384,12 @@
 
   // ==========================================================================
   // The bot. It plays Black and reuses the move rules above, so it can only
-  // ever choose legal moves. It always promotes to a queen.
+  // ever choose legal moves.
   //   easy   - looks at its own move only, and 3 times in 10 plays at random
   //   medium - also considers your reply and any captures that follow
   //   hard   - searches as deep as it can in HARD_THINK_MS
+  //   stockfish - not this code at all: the real engine, see further down
+  // The first three always promote to a queen.
   // ==========================================================================
   const BOT = 'b';
   const HARD_THINK_MS = 1500;
@@ -1592,20 +1595,125 @@
     return options[0].m;
   }
 
+  // ---- Stockfish. The engine runs in a background worker and is only
+  // downloaded the first time someone picks it. Pages opened from disk may
+  // not start a worker from a file, nor fetch one, so the script carries the
+  // engine as text and the worker is built from that. ----
+  const STOCKFISH_THINK_MS = 1000;
+  let stockfishReady = null;               // promise for the running worker
+  let stockfishQueue = Promise.resolve();  // it can only think about one position at a time
+
+  function startStockfish() {
+    if (stockfishReady) return stockfishReady;
+    stockfishReady = new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = 'stockfish/stockfish-10.js';
+      script.onerror = () => reject(new Error('Stockfish did not load'));
+      script.onload = () => {
+        const { js, wasm } = window.STOCKFISH_10;
+        delete window.STOCKFISH_10;
+        // The engine's only web request is for its own .wasm file (a
+        // synchronous one), so answer that with the bytes we already have.
+        const giveWasm = `const bytes = Uint8Array.from(atob("${wasm}"), (c) => c.charCodeAt(0));
+          self.XMLHttpRequest = class { open() {} send() { this.response = bytes.buffer; } };\n`;
+        const url = URL.createObjectURL(new Blob([giveWasm, js], { type: 'text/javascript' }));
+        const worker = new Worker(url);
+        askStockfish(worker, ['uci'], 'uciok').then(() => resolve(worker), reject);
+      };
+      document.head.appendChild(script);
+    });
+    stockfishReady.catch(() => { stockfishReady = null; });   // so choosing it again retries
+    return stockfishReady;
+  }
+
+  // Sends commands and resolves with the first reply that starts with `reply`.
+  function askStockfish(worker, commands, reply) {
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('Stockfish did not answer')), 20000);
+      worker.onerror = () => { clearTimeout(timer); reject(new Error('Stockfish crashed')); };
+      worker.onmessage = (e) => {
+        if (typeof e.data !== 'string' || !e.data.startsWith(reply)) return;
+        clearTimeout(timer);
+        resolve(e.data);
+      };
+      commands.forEach((c) => worker.postMessage(c));
+    });
+  }
+
+  const squareName = (r, c) => 'abcdefgh'[c] + (8 - r);
+  const moveName = (m) => squareName(m.from.r, m.from.c) + squareName(m.to.r, m.to.c) + (m.promo || '').toLowerCase();
+
+  // A position in FEN, the standard one-line notation chess engines read.
+  // `pos` is a snapshot().
+  function toFen(pos) {
+    const rows = [];
+    for (let r = 0; r < 8; r++) {
+      let row = '';
+      for (let c = 0; c < 8; c++) {
+        const p = pos.board[idx(r, c)];
+        row += p ? (p.color === 'w' ? p.type : p.type.toLowerCase()) : '1';
+      }
+      rows.push(row.replace(/1+/g, (gap) => gap.length));
+    }
+    const { w, b } = pos.castleRights;
+    const rights = (w.K ? 'K' : '') + (w.Q ? 'Q' : '') + (b.K ? 'k' : '') + (b.Q ? 'q' : '');
+    const enPassant = pos.enPassantTarget ? squareName(...pos.enPassantTarget) : '-';
+    return [rows.join('/'), pos.turn, rights || '-', enPassant, pos.halfmoveClock, 1].join(' ');
+  }
+
+  // Starting position plus every move since, not just the current position,
+  // so Stockfish also knows which positions would be repeats.
+  function stockfishPosition() {
+    const line = [...undoStack, snapshot()];
+    const moves = line.slice(1).map((p) => moveName(p.lastMove));
+    return 'position fen ' + toFen(line[0]) + (moves.length ? ' moves ' + moves.join(' ') : '');
+  }
+
+  async function chooseStockfishMove(thinkMs = STOCKFISH_THINK_MS) {
+    const id = gameId;
+    const position = stockfishPosition();
+    const legal = allLegalMoves(board, turn);
+    const worker = await startStockfish();
+    const answer = stockfishQueue.then(() => (id !== gameId ? null
+      : askStockfish(worker, [position, 'go movetime ' + thinkMs], 'bestmove')));
+    stockfishQueue = answer.catch(() => {});
+    const reply = await answer;
+    if (!reply || id !== gameId) return null;
+    const name = reply.split(' ')[1];
+    const m = legal.find((k) => moveName(k) === name.slice(0, 4));
+    if (!m) throw new Error('Stockfish suggested an unknown move: ' + name);
+    return { ...m, promo: name[4] ? name[4].toUpperCase() : null };
+  }
+
   function isBotTurn() { return mode === 'bot' && turn === BOT && !gameOver; }
+
+  async function pickMove() {
+    if (botLevel !== 'stockfish') return chooseBotMove(botLevel);
+    const id = gameId;
+    try {
+      return await chooseStockfishMove();
+    } catch (e) {
+      console.error(e);
+      if (id !== gameId) return null;
+      botLevel = 'hard';
+      modeLabelEl.textContent = "Stockfish couldn't start, so Hard is playing instead";
+      return chooseBotMove(botLevel);
+    }
+  }
 
   async function playBotMove() {
     const id = gameId;
     statusEl.textContent = 'Bot is thinking…' + (statusEl.classList.contains('check') ? ' (in check)' : '');
     // At least a short pause, so an instant reply doesn't feel abrupt.
-    const [m] = await Promise.all([chooseBotMove(botLevel), wait(500)]);
+    const [m] = await Promise.all([pickMove(), wait(500)]);
     if (id !== gameId || !m) return;
-    animateAndMove([m.from.r, m.from.c], m.to);
+    animateAndMove([m.from.r, m.from.c], { ...m.to, botPromo: m.promo });
   }
 
   // ==========================================================================
   // Opening box: who are you playing against?
   // ==========================================================================
+  const modeLabelEl = document.getElementById('modeLabel');
   const menuBackdrop = document.getElementById('menuBackdrop');
   const menuTitle = document.getElementById('menuTitle');
   const menuOpponent = document.getElementById('menuOpponent');
@@ -1627,9 +1735,10 @@
     while (animating) await wait(30);   // a bot move may still be landing
     mode = newMode;
     botLevel = level;
-    document.getElementById('modeLabel').textContent = mode === 'bot'
+    modeLabelEl.textContent = mode === 'bot'
       ? `You (White) vs Bot (Black) · ${level[0].toUpperCase()}${level.slice(1)}`
       : 'Player vs Player';
+    if (level === 'stockfish') startStockfish().catch(() => {});   // get it ready before the first reply
     reset();
   }
 
