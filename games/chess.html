@@ -1386,13 +1386,16 @@
   // The bot. It plays Black and reuses the move rules above, so it can only
   // ever choose legal moves.
   //   easy   - looks at its own move only, and 3 times in 10 plays at random
-  //   medium - also considers your reply and any captures that follow
+  //   medium - also considers your reply and any captures that follow, but
+  //            is a bit careless, and some moves forgets to (MEDIUM_SLIP)
   //   hard   - searches as deep as it can in HARD_THINK_MS
   //   stockfish - not this code at all: the real engine, see further down
   // The first three always promote to a queen.
   // ==========================================================================
   const BOT = 'b';
   const HARD_THINK_MS = 1500;
+  const MEDIUM_SLIP = 0.2;           // how often it only looks at its own move
+  const MEDIUM_CARELESSNESS = 120;   // how far off it can judge a move, in hundredths of a pawn
   const MATE = 100000;
   const BOT_VALUE = { P: 100, N: 320, B: 330, R: 500, Q: 900, K: 0 };
 
@@ -1550,9 +1553,13 @@
     }
 
     if (level === 'medium') {
+      if (Math.random() < MEDIUM_SLIP) {
+        for (const o of options) o.score = -evaluate(o.child.bd, o.child.color) + Math.random() * 80;
+        return best();
+      }
       withRulesRestored(() => {
         for (const o of options) {
-          o.score = (o.draw ? 0 : -search(o.child, 1, -Infinity, Infinity, 1, () => {})) + Math.random() * 40;
+          o.score = (o.draw ? 0 : -search(o.child, 1, -Infinity, Infinity, 1, () => {})) + Math.random() * MEDIUM_CARELESSNESS;
         }
       });
       return best();
