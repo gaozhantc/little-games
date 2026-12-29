@@ -74,8 +74,14 @@
     grid-template-rows: repeat(8, 56px);
     border: 2px solid var(--dark-sq);
     border-radius: 4px;
-    overflow: hidden;
+    /* No overflow:hidden: capture explosions and the checkmate glow must
+       be able to spill past the edge. The corner squares are rounded
+       individually below to fit inside the border instead. */
   }
+  .sq:nth-child(1)  { border-top-left-radius: 2px; }
+  .sq:nth-child(8)  { border-top-right-radius: 2px; }
+  .sq:nth-child(57) { border-bottom-left-radius: 2px; }
+  .sq:nth-child(64) { border-bottom-right-radius: 2px; }
   .sq {
     position: relative;
     display: flex;
@@ -332,10 +338,8 @@
     <div>
       <!-- board-inner wraps ONLY .board (not .files below it), sized
            exactly to it, so confetti-layer's inset:0 lines up with the
-           actual board pixels, not the wider labeled area. Deliberately
-           a separate container from .board itself, which has its own
-           overflow:hidden (for the checkered corners) that would clip
-           confetti the moment it tried to fly past the board's edge. -->
+           actual board pixels, not the wider labeled area. Kept outside
+           .board because render() empties .board on every move. -->
       <div class="board-inner">
         <div class="board" id="board"></div>
         <div class="confetti-layer" id="confettiLayer"></div>
