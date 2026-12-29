@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8" />
+<script src="../live-reload.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Chess</title>
 <style>
@@ -1289,6 +1290,8 @@
 
   document.getElementById('resetBtn').addEventListener('click', reset);
   undoBtn.addEventListener('click', undo);
+  // Read by live-reload.js: don't auto-refresh once a move has been made.
+  window.gameInProgress = () => animating || undoStack.length > 0;
   positionHistory = [positionKey()];
   initLabels();
   render();

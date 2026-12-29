@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8" />
+<script src="../live-reload.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Tic-Tac-Toe</title>
 <style>
@@ -975,6 +976,8 @@
   }
 
   document.getElementById('resetBtn').addEventListener('click', reset);
+  // Read by live-reload.js: don't auto-refresh once a move has been made.
+  window.gameInProgress = () => animating || moveCount > 0;
 
   const meteorModeBtn = document.getElementById('meteorModeToggle');
   const meteorModeLabel = document.getElementById('meteorModeLabel');
