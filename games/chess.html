@@ -546,7 +546,8 @@
   const PIECE_GLYPH = { K: '♚', Q: '♛', R: '♜', B: '♝', N: '♞', P: '♟' };
 
   // Chess sets. A set with `tricks` gives every kind of piece one special
-  // move, which each side can use once per game in place of a normal move.
+  // move, which each player can use once per game in place of a normal move.
+  // Bots only play normal chess: they get no tricks and don't expect yours.
   // What each trick does is in trickMoves() and simulateMove().
   const CHESS_SETS = {
     classic: { name: 'Classic', tricks: null },
@@ -821,7 +822,7 @@
 
   function newTricks() {
     const all = () => ({ P: true, N: true, B: true, R: true, Q: true, K: true });
-    return CHESS_SETS[chessSet].tricks ? { w: all(), b: all() } : null;
+    return CHESS_SETS[chessSet].tricks ? { w: all(), b: mode === 'bot' ? {} : all() } : null;
   }
 
   // Tricks open to the piece at (r,c), as moves marked with `trick`. A trick
@@ -1109,7 +1110,7 @@
           const isSelected = selected && selected[0] === r && selected[1] === c;
           span.className = 'piece ' + (piece.color === 'w' ? 'white-piece' : 'black-piece') + (isSelected ? ' enlarged' : '');
           span.textContent = PIECE_GLYPH[piece.type];
-          if (tricksLeft) {
+          if (tricksLeft && piece.type in tricksLeft[piece.color]) {   // a bot's pieces have none
             const badge = document.createElement('span');
             badge.className = 'badge' + (tricksLeft[piece.color][piece.type] ? '' : ' used');
             badge.textContent = CHESS_SETS[chessSet].tricks[piece.type].icon;
@@ -1545,7 +1546,7 @@
     lastTrick = null;
     if (to.trick) {
       const t = CHESS_SETS[chessSet].tricks[to.trick];
-      const who = mode === 'bot' ? (piece.color === BOT ? 'The bot' : 'You') : piece.color === 'w' ? 'White' : 'Black';
+      const who = mode === 'bot' ? 'You' : piece.color === 'w' ? 'White' : 'Black';
       lastTrick = `${t.icon} ${who} used ${t.name}!`;
     }
 
@@ -1752,23 +1753,6 @@
     return moves.sort((a, b) => b.order - a.order);
   }
 
-  // The side to move's tricks, as moves for the search. Using one has a
-  // cost, so the bot saves them for when they're worth it.
-  const TRICK_COST = 80;
-  function botTricks(pos) {
-    const moves = [];
-    for (let i = 0; i < 64; i++) {
-      const piece = pos.bd[i];
-      if (!piece || piece.color !== pos.color) continue;
-      const from = { r: Math.floor(i / 8), c: i % 8 };
-      for (const to of trickMoves(pos.bd, from.r, from.c, pos.tricks)) {
-        const hit = 'RQ'.includes(to.trick) && pos.bd[idx(to.r, to.c)];
-        moves.push({ from, to, promo: null, piece, target: hit ? hit.type : null, order: hit ? BOT_VALUE[hit.type] : to.trick === 'P' ? 100 : -1 });
-      }
-    }
-    return moves;
-  }
-
   // The position after a move, or null if it would leave the mover's own
   // king attacked (so the move isn't legal).
   function botPlay(pos, m) {
@@ -1779,7 +1763,6 @@
       bd: next, color: opp(pos.color),
       enPassant: enPassantAfter(m.piece, m.from, m.to),
       rights: castleRightsAfter(pos.rights, m.piece, m.from, m.to, next),
-      tricks: tricksAfter(pos.tricks, m.piece, m.to),
     };
   }
 
@@ -1816,18 +1799,6 @@
       if (score >= beta) return score;
       if (score > alpha) alpha = score;
     }
-    // Trying every trick at every step would be far too slow, so the bot
-    // only looks ahead at them when they're the last way out.
-    if (!anyLegal && pos.tricks) {
-      for (const m of botTricks(pos)) {
-        const child = botPlay(pos, m);
-        if (!child) continue;
-        anyLegal = true;
-        const score = -search(child, depth - 1, -beta, -alpha, ply + 1, tick);
-        if (score >= beta) return score;
-        if (score > alpha) alpha = score;
-      }
-    }
     if (!anyLegal) return inCheck ? ply - MATE : 0;   // sooner mates score higher
     return alpha;
   }
@@ -1840,7 +1811,6 @@
   // Would this move draw the game, or start repeating a position?
   function leadsToDraw(m, child) {
     if (isInsufficientMaterial(child.bd)) return true;
-    if (m.to.trick) return false;   // a used trick makes every position after it new
     if (!m.target && m.piece.type !== 'P' && halfmoveClock >= 99) return true;
     enPassantTarget = child.enPassant;
     castleRights = child.rights;
@@ -1851,9 +1821,8 @@
   // restarted while it was thinking.
   async function chooseBotMove(level, thinkMs = HARD_THINK_MS) {
     const id = gameId;
-    const root = { bd: board, color: turn, enPassant: enPassantTarget, rights: castleRights, tricks: tricksLeft };
-    const cost = (o) => (o.m.to.trick ? TRICK_COST : 0);
-    const options = withRulesRestored(() => [...botMoves(root, false), ...(tricksLeft ? botTricks(root) : [])]
+    const root = { bd: board, color: turn, enPassant: enPassantTarget, rights: castleRights };
+    const options = withRulesRestored(() => botMoves(root, false)
       .map((m) => ({ m, child: botPlay(root, m) }))
       .filter((o) => o.child)
       .map((o) => ({ ...o, draw: leadsToDraw(o.m, o.child), score: 0, shuffle: Math.random() })));
@@ -1861,21 +1830,20 @@
     const best = () => options.reduce((a, b) => (b.score > a.score ? b : a)).m;
 
     if (level === 'easy') {
-      const ordinary = options.filter((o) => !o.m.to.trick);
-      if (Math.random() < 0.3 && ordinary.length) return ordinary[Math.floor(Math.random() * ordinary.length)].m;
-      for (const o of options) o.score = -evaluate(o.child.bd, o.child.color) + Math.random() * 80 - cost(o);
+      if (Math.random() < 0.3) return options[Math.floor(Math.random() * options.length)].m;
+      for (const o of options) o.score = -evaluate(o.child.bd, o.child.color) + Math.random() * 80;
       return best();
     }
 
     if (level === 'medium') {
       if (Math.random() < MEDIUM_SLIP) {
-        for (const o of options) o.score = -evaluate(o.child.bd, o.child.color) + Math.random() * 80 - cost(o);
+        for (const o of options) o.score = -evaluate(o.child.bd, o.child.color) + Math.random() * 80;
         return best();
       }
       let paused = performance.now();
       for (const o of options) {
         o.score = (o.draw ? 0 : withRulesRestored(() => -search(o.child, 1, -Infinity, Infinity, 1, () => {})))
-          + Math.random() * MEDIUM_CARELESSNESS - cost(o);
+          + Math.random() * MEDIUM_CARELESSNESS;
         if (performance.now() - paused > 40) {   // let the page respond to clicks
           await wait(0);
           if (id !== gameId) return null;
@@ -1901,7 +1869,7 @@
       for (let i = 0; i < options.length; i++) {
         const o = options[i];
         try {
-          const score = o.draw ? 0 : withRulesRestored(() => -search(o.child, depth - 1, -Infinity, -alpha - cost(o), 1, tick)) - cost(o);
+          const score = o.draw ? 0 : withRulesRestored(() => -search(o.child, depth - 1, -Infinity, -alpha, 1, tick));
           if (score > alpha) { alpha = score; bestIndex = i; }
         } catch (e) {
           if (e !== OUT_OF_TIME) throw e;
@@ -2001,8 +1969,7 @@
   async function chooseStockfishMove(thinkMs = STOCKFISH_THINK_MS) {
     const id = gameId;
     const position = stockfishPosition();
-    const legal = allLegalMoves(board, turn).filter((m) => !m.to.trick);
-    if (!legal.length) return chooseBotMove('hard');   // only a trick can help now
+    const legal = allLegalMoves(board, turn);
     const worker = await startStockfish();
     const answer = stockfishQueue.then(() => (id !== gameId ? null
       : askStockfish(worker, [position, 'go movetime ' + thinkMs], 'bestmove')));
@@ -2079,8 +2046,9 @@
     const { name, tricks } = CHESS_SETS[chessSet];
     trickListEl.hidden = !tricks;
     trickListEl.innerHTML = tricks
-      ? '<li><b>Party tricks</b>: select a piece, then "Use it". Each side can use each trick once per game, instead of a normal move. Tricks never take a king.' +
-        (level === 'stockfish' ? ' Stockfish only knows normal chess, so it (almost) never uses tricks. Surprise it!' : '') + '</li>' +
+      ? '<li><b>Party tricks</b>: select a piece, then "Use it". ' +
+        (mode === 'bot' ? 'You can use each trick' : 'Each side can use each trick') + ' once per game, instead of a normal move. Tricks never take a king.' +
+        (mode === 'bot' ? " The bot has no tricks and doesn't know about yours. Surprise it!" : '') + '</li>' +
         Object.values(tricks).map((t) => `<li>${t.icon} <b>${t.piece}, ${t.name}</b>: ${t.text}</li>`).join('')
       : '';
     modeLabelEl.textContent = mode === 'bot'
