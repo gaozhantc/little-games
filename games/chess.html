@@ -323,6 +323,69 @@
   }
   .msg-box button:hover { opacity: 0.9; }
 
+  /* ---------- New Year's chess set ---------- */
+  body.set-newyear .board { --light-sq: #f3e3b3; --dark-sq: #6f86c9; --legal-dot: rgba(176, 63, 214, 0.55); border-color: #d4a72c; }
+  .badge {
+    position: absolute;
+    right: -9px;
+    bottom: -5px;
+    font-size: 15px;
+    line-height: 1;
+    text-shadow: none;
+  }
+  .badge.used { opacity: 0.25; filter: grayscale(1); }
+  .trick-mark {
+    position: absolute;
+    inset: 4px;
+    border-radius: 50%;
+    border: 4px dashed #b03fd6;
+    background: rgba(176, 63, 214, 0.18);
+    z-index: 1;
+  }
+  .flying-trick { position: absolute; font-size: 34px; line-height: 1; pointer-events: none; z-index: 34; }
+  .trick-bar {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    width: 452px;
+    max-width: 100%;
+    min-height: 56px;
+    padding: 8px 14px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    font-size: 13px;
+    text-align: center;
+  }
+  .trick-bar button {
+    flex: none;
+    background: #8e2fb0;
+    color: #fff;
+    border: none;
+    padding: 9px 14px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .trick-list { list-style: none; margin: 0; padding: 0; width: 452px; max-width: 100%; font-size: 12.5px; line-height: 1.8; color: var(--ink-soft); }
+  .trick-list b { color: var(--ink); }
+  .trick-bar[hidden], .trick-bar button[hidden], .trick-list[hidden] { display: none; }
+
+  .menu-sets { display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 14px; color: var(--ink-soft); }
+  .menu-sets[hidden] { display: none; }
+  .menu-sets button {
+    background: none;
+    color: var(--ink);
+    border: 2px solid var(--border);
+    padding: 8px 14px;
+    border-radius: 999px;
+    font-size: 14px;
+    cursor: pointer;
+  }
+  .menu-sets button[aria-pressed="true"] { border-color: var(--accent); font-weight: 600; }
+
   /* ---------- Opening box: choose an opponent ---------- */
   .menu-backdrop {
     position: fixed;
@@ -394,6 +457,11 @@
     </div>
   </div>
 
+  <div class="trick-bar" id="trickBar" hidden>
+    <span id="trickText"></span>
+    <button type="button" id="trickBtn" hidden>Use it</button>
+  </div>
+
   <div class="captured-row">
     <span class="captured-label">White captured:</span>
     <span class="captured-points" id="pointsByWhite"></span>
@@ -408,6 +476,7 @@
     <button type="button" id="resetBtn">New game</button>
     <button type="button" id="changeBtn">Change opponent</button>
   </div>
+  <ul class="trick-list" id="trickList" hidden></ul>
   <p class="rules">
     Standard chess rules — full legal move generation (pins and checks are enforced, not just suggested), castling (kingside/queenside, with all the usual conditions), en passant, and pawn promotion. Click a piece to see its legal moves highlighted, then click a destination. Undo takes back one move at a time, even after the game has ended. The game is a draw on stalemate, when the same position comes up 3 times, after 50 moves each with no capture or pawn move, or when neither side has enough pieces left to checkmate. Play a friend on the same screen, or play White against the bot; there, Undo takes back the bot's move and yours together. The top level is the real Stockfish 10 chess engine, stronger than any human player (free software, <a href="stockfish/README.md">GPL v3</a>).
   </p>
@@ -426,6 +495,11 @@
       <button type="button" data-level="medium">Medium</button>
       <button type="button" data-level="hard">Hard</button>
       <button type="button" data-level="stockfish">Stockfish</button>
+    </div>
+    <div class="menu-sets" id="menuSets">
+      <span>Chess set:</span>
+      <button type="button" data-set="classic" aria-pressed="true">Classic</button>
+      <button type="button" data-set="newyear" aria-pressed="false">🎉 New Year's</button>
     </div>
     <button type="button" id="menuBackBtn" hidden>Cancel</button>
   </div>
@@ -470,6 +544,24 @@
   // entirely in CSS (color + a dark outline for contrast) sidesteps the
   // font-rendering quirk rather than fighting it.
   const PIECE_GLYPH = { K: '♚', Q: '♛', R: '♜', B: '♝', N: '♞', P: '♟' };
+
+  // Chess sets. A set with `tricks` gives every kind of piece one special
+  // move, which each side can use once per game in place of a normal move.
+  // What each trick does is in trickMoves() and simulateMove().
+  const CHESS_SETS = {
+    classic: { name: 'Classic', tricks: null },
+    newyear: {
+      name: "New Year's",
+      tricks: {
+        P: { icon: '🧨', piece: 'Pawn', name: 'Firecracker', text: 'blows itself up with every enemy pawn, knight, bishop and rook touching it' },
+        N: { icon: '🚀', piece: 'Knight', name: 'Rocket', text: 'flies to any empty square' },
+        B: { icon: '🥂', piece: 'Bishop', name: 'Cheers', text: 'swaps places with another of your pieces' },
+        R: { icon: '💥', piece: 'Rook', name: 'Firework', text: 'shoots the first enemy in a straight line without moving' },
+        Q: { icon: '✨', piece: 'Queen', name: 'Sparkle', text: 'jumps like a knight' },
+        K: { icon: '🎩', piece: 'King', name: 'Midnight dash', text: 'dashes to an empty square two steps away' },
+      },
+    },
+  };
 
   // Standard chess material values -- the classic textbook set, not a
   // computer-engine's finer-grained evaluation. No entry for K: a king
@@ -594,6 +686,10 @@
   let undoStack = [];           // one snapshot() per move played, newest last
   let mode = null;              // 'pvp' or 'bot'; null until chosen in the opening box
   let botLevel = null;          // 'easy' | 'medium' | 'hard' | 'stockfish'
+  let chessSet = 'classic';     // key into CHESS_SETS
+  let tricksLeft = null;        // {w: {P: true, ...}, b: {...}}, or null for a set without tricks
+  let trickMode = false;        // true while choosing where to use the selected piece's trick
+  let lastTrick = null;         // sentence about the last move, if it was a trick
   let gameId = 0;               // goes up on every reset, so a bot still thinking about an old game gives up
   let animating = false;        // true while a piece is mid-flight between two squares
 
@@ -622,6 +718,9 @@
   }
   const statusEl = document.getElementById('status');
   const undoBtn = document.getElementById('undoBtn');
+  const trickBarEl = document.getElementById('trickBar');
+  const trickTextEl = document.getElementById('trickText');
+  const trickBtn = document.getElementById('trickBtn');
   const pointsByWhiteEl = document.getElementById('pointsByWhite');
   const pointsByBlackEl = document.getElementById('pointsByBlack');
   const promoBackdrop = document.getElementById('promoBackdrop');
@@ -720,6 +819,68 @@
     return moves;
   }
 
+  function newTricks() {
+    const all = () => ({ P: true, N: true, B: true, R: true, Q: true, K: true });
+    return CHESS_SETS[chessSet].tricks ? { w: all(), b: all() } : null;
+  }
+
+  // Tricks open to the piece at (r,c), as moves marked with `trick`. A trick
+  // can never take a king, so it never counts as giving check either.
+  function trickMoves(bd, r, c, tricks) {
+    const piece = bd[idx(r, c)];
+    if (!tricks || !piece || !tricks[piece.color][piece.type]) return [];
+    const { color, type } = piece;
+    const moves = [];
+    const add = (rr, cc) => moves.push({ r: rr, c: cc, trick: type });
+    if (type === 'P') {
+      if (blastVictims(bd, r, c).length) add(r, c);   // aimed at its own square
+    } else if (type === 'R') {
+      for (const [dr, dc] of ROOK_D) {
+        let rr = r + dr, cc = c + dc;
+        while (inBounds(rr, cc) && !bd[idx(rr, cc)]) { rr += dr; cc += dc; }
+        const hit = inBounds(rr, cc) && bd[idx(rr, cc)];
+        if (hit && hit.color !== color && hit.type !== 'K') add(rr, cc);
+      }
+    } else if (type === 'Q') {
+      for (const [dr, dc] of KNIGHT_D) {
+        const rr = r + dr, cc = c + dc;
+        const there = inBounds(rr, cc) ? bd[idx(rr, cc)] : piece;
+        if (!there || (there.color !== color && there.type !== 'K')) add(rr, cc);
+      }
+    } else {
+      for (let i = 0; i < 64; i++) {
+        const rr = Math.floor(i / 8), cc = i % 8, there = bd[i];
+        if (type === 'N' && !there) add(rr, cc);
+        if (type === 'K' && !there && Math.max(Math.abs(rr - r), Math.abs(cc - c)) === 2) add(rr, cc);
+        // No swapping a pawn onto the first or last row, where pawns can't stand.
+        if (type === 'B' && there && there.color === color && there.type !== 'B' &&
+            !(there.type === 'P' && (r === 0 || r === 7))) add(rr, cc);
+      }
+    }
+    return moves;
+  }
+
+  // Squares cleared by a pawn's firecracker, besides its own.
+  function blastVictims(bd, r, c) {
+    return KING_D.map(([dr, dc]) => ({ r: r + dr, c: c + dc })).filter((q) => {
+      const p = inBounds(q.r, q.c) && bd[idx(q.r, q.c)];
+      return p && p.color !== bd[idx(r, c)].color && p.type !== 'K' && p.type !== 'Q';
+    });
+  }
+
+  function legalTricksFor(bd, r, c) {
+    const color = bd[idx(r, c)].color;
+    return trickMoves(bd, r, c, tricksLeft).filter((m) => {
+      const { next } = simulateMove(bd, { r, c }, m);
+      return !isSquareAttacked(next, ...findKing(next, color), opp(color));
+    });
+  }
+
+  function tricksAfter(tricks, piece, to) {
+    if (!to.trick) return tricks;
+    return { ...tricks, [piece.color]: { ...tricks[piece.color], [to.trick]: false } };
+  }
+
   function isLegalCastle(bd, color, side) {
     const row = color === 'w' ? 7 : 0;
     const rookCol = side === 'K' ? 7 : 0;
@@ -739,6 +900,21 @@
     const next = bd.slice();
     const piece = next[idx(from.r, from.c)];
     let captured = next[idx(to.r, to.c)];
+
+    if (to.trick === 'P') {
+      const victims = blastVictims(bd, from.r, from.c).map((q) => idx(q.r, q.c));
+      for (const i of [idx(from.r, from.c), ...victims]) next[i] = null;
+      return { next, allCaptured: victims.map((i) => bd[i]) };
+    }
+    if (to.trick === 'R') {
+      next[idx(to.r, to.c)] = null;
+      return { next, allCaptured: [captured] };
+    }
+    if (to.trick === 'B') {
+      next[idx(to.r, to.c)] = piece;
+      next[idx(from.r, from.c)] = captured;
+      return { next, allCaptured: [] };
+    }
 
     if (to.isEnPassant) {
       // the captured pawn sits on the MOVING pawn's own row, at the
@@ -760,7 +936,7 @@
         next[idx(row, 0)] = null;
       }
     }
-    return { next, captured };
+    return { next, allCaptured: captured ? [captured] : [] };
   }
 
   // En passant target: only set immediately after a pawn's two-square
@@ -774,8 +950,20 @@
   // or that rook is captured on its home square (otherwise the OTHER
   // rook could later move to that corner and castle illegally). Returns
   // a new object rather than editing the old one.
-  function castleRightsAfter(rights, piece, from, to) {
+  function castleRightsAfter(rights, piece, from, to, boardAfter) {
     const next = { w: { ...rights.w }, b: { ...rights.b } };
+    if (to.trick) {
+      // Tricks can move or remove several pieces, so look at what's left.
+      const home = (c, color, type) => {
+        const p = boardAfter[idx(color === 'w' ? 7 : 0, c)];
+        return !!p && p.color === color && p.type === type;
+      };
+      for (const color of ['w', 'b']) {
+        next[color].K = next[color].K && home(4, color, 'K') && home(7, color, 'R');
+        next[color].Q = next[color].Q && home(4, color, 'K') && home(0, color, 'R');
+      }
+      return next;
+    }
     if (piece.type === 'K') next[piece.color] = { K: false, Q: false };
     // Anything leaving or landing on a rook's home corner ends that right.
     for (const sq of [from, to]) {
@@ -810,6 +998,7 @@
       if (p && p.color === color) {
         const r = Math.floor(i / 8), c = i % 8;
         for (const m of legalMovesFor(bd, r, c)) out.push({ from: { r, c }, to: m });
+        if (tricksLeft) for (const m of legalTricksFor(bd, r, c)) out.push({ from: { r, c }, to: m });
       }
     }
     return out;
@@ -827,7 +1016,8 @@
     const squares = bd.map((p) => (p ? p.color + p.type : '--')).join('');
     const rights = ['w', 'b'].map((c) => `${+castleRights[c].K}${+castleRights[c].Q}`).join('');
     const canEnPassant = enPassantTarget && allLegalMoves(bd, side).some((m) => m.to.isEnPassant);
-    return [squares, side, rights, canEnPassant ? enPassantTarget.join() : '-'].join('|');
+    const tricks = tricksLeft ? JSON.stringify(tricksLeft) : '';
+    return [squares, tricks, side, rights, canEnPassant ? enPassantTarget.join() : '-'].join('|');
   }
 
   // Positions where no sequence of moves can ever give checkmate: bare
@@ -857,7 +1047,7 @@
   // new array rather than editing the old one.
   function snapshot() {
     return {
-      board, turn, enPassantTarget, lastMove, halfmoveClock,
+      board, turn, enPassantTarget, lastMove, halfmoveClock, tricksLeft, lastTrick,
       castleRights: { w: { ...castleRights.w }, b: { ...castleRights.b } },
       capturedByWhite: capturedByWhite.slice(),
       capturedByBlack: capturedByBlack.slice(),
@@ -876,10 +1066,11 @@
       positionHistory.pop();
     }
     ({
-      board, turn, enPassantTarget, lastMove, halfmoveClock, castleRights,
+      board, turn, enPassantTarget, lastMove, halfmoveClock, tricksLeft, lastTrick, castleRights,
       capturedByWhite, capturedByBlack, promotionBonusWhite, promotionBonusBlack,
     } = prev);
     selected = null;
+    trickMode = false;
     legalForSelected = [];
     gameOver = false;
     confettiLayerEl.innerHTML = '';
@@ -918,6 +1109,12 @@
           const isSelected = selected && selected[0] === r && selected[1] === c;
           span.className = 'piece ' + (piece.color === 'w' ? 'white-piece' : 'black-piece') + (isSelected ? ' enlarged' : '');
           span.textContent = PIECE_GLYPH[piece.type];
+          if (tricksLeft) {
+            const badge = document.createElement('span');
+            badge.className = 'badge' + (tricksLeft[piece.color][piece.type] ? '' : ' used');
+            badge.textContent = CHESS_SETS[chessSet].tricks[piece.type].icon;
+            span.appendChild(badge);
+          }
           sq.appendChild(span);
         }
 
@@ -928,7 +1125,7 @@
           // whole point of the rule), so "is there a piece here" alone
           // would wrongly show it as a plain move instead of a capture.
           const isCapture = !!piece || legalHere.isEnPassant;
-          marker.className = isCapture ? 'capture-ring' : 'legal-dot';
+          marker.className = legalHere.trick ? 'trick-mark' : isCapture ? 'capture-ring' : 'legal-dot';
           sq.appendChild(marker);
         }
 
@@ -940,6 +1137,33 @@
     statusEl.classList.toggle('check', whiteInCheck || blackInCheck);
     undoBtn.disabled = undoStack.length === 0 || isBotTurn();
     renderCaptured();
+    renderTrickBar();
+  }
+
+  // The strip under the board: the selected piece's trick, or news of the
+  // trick just played.
+  function renderTrickBar() {
+    trickBarEl.hidden = !tricksLeft;
+    if (!tricksLeft) return;
+    trickBtn.hidden = true;
+    trickTextEl.textContent = lastTrick || 'Select a piece to see its party trick. Each trick works once per game.';
+    if (!selected) return;
+    const { type } = board[idx(...selected)];
+    const t = CHESS_SETS[chessSet].tricks[type];
+    const title = `${t.icon} ${t.name}: `;
+    if (!tricksLeft[turn][type]) trickTextEl.textContent = title + 'already used this game';
+    else if (trickMode) trickTextEl.textContent = title + (type === 'P' ? 'click the pawn to light it' : 'click a purple square');
+    else if (!legalTricksFor(board, ...selected).length) trickTextEl.textContent = `${title}${t.text} (not possible right now)`;
+    else trickTextEl.textContent = title + t.text;
+    trickBtn.hidden = !trickMode && !legalTricksFor(board, ...selected).length;
+    trickBtn.textContent = trickMode ? 'Cancel' : 'Use it';
+  }
+
+  function toggleTrick() {
+    if (!selected || animating || gameOver) return;
+    trickMode = !trickMode;
+    legalForSelected = trickMode ? legalTricksFor(board, ...selected) : legalMovesFor(board, ...selected);
+    render();
   }
 
   function renderCaptured() {
@@ -973,12 +1197,13 @@
       // keep the piece selected so the player can try a legal square
       // along the pin line next, without having to click it again.
       const wasPseudoLegal = pseudoMoves(board, selected[0], selected[1]).some((m) => m.r === r && m.c === c);
-      if (wasPseudoLegal && isPinned(board, selected[0], selected[1])) {
+      if (!trickMode && wasPseudoLegal && isPinned(board, selected[0], selected[1])) {
         pinBackdrop.hidden = false;
         return;
       }
     }
 
+    trickMode = false;
     const piece = board[idx(r, c)];
     if (piece && piece.color === turn) {
       selected = [r, c];
@@ -1158,6 +1383,15 @@
   // on the board) once the piece has visually arrived.
   async function animateAndMove(fromRC, chosen) {
     animating = true;
+    if (chosen.trick) {
+      trickBtn.hidden = true;
+      if ('PBR'.includes(chosen.trick)) {   // the others move like ordinary pieces
+        await animateTrick({ r: fromRC[0], c: fromRC[1] }, chosen);
+        animating = false;
+        makeMove(fromRC, chosen);
+        return;
+      }
+    }
     const piece = board[idx(fromRC[0], fromRC[1])];
     // Must be read BEFORE anything moves -- capturedSquareFor looks at
     // the board as it stands right now to decide what (if anything)
@@ -1207,6 +1441,45 @@
     makeMove(fromRC, chosen);
   }
 
+  async function animateTrick(from, to) {
+    const pieceElAt = (q) => boardEl.children[idx(q.r, q.c)].querySelector('.piece');
+    const explode = async (squares) => {
+      for (const q of squares) {
+        pieceElAt(q).style.visibility = 'hidden';
+        playCaptureBurst(q, board[idx(q.r, q.c)].type);
+      }
+      await wait(500);
+    };
+    if (to.trick === 'P') {
+      await explode([from, ...blastVictims(board, from.r, from.c)]);
+    } else if (to.trick === 'R') {
+      const origin = boardOrigin();
+      const centre = (q) => {
+        const rect = boardEl.children[idx(q.r, q.c)].getBoundingClientRect();
+        return [rect.left - origin.x + rect.width / 2 - 20, rect.top - origin.y + rect.height / 2 - 18];
+      };
+      const [x, y] = centre(from), [tx, ty] = centre(to);
+      const shot = document.createElement('span');
+      shot.className = 'flying-trick';
+      shot.textContent = '💥';
+      shot.style.left = x + 'px';
+      shot.style.top = y + 'px';
+      boardEl.appendChild(shot);
+      await shot.animate(
+        [{ transform: 'scale(0.5)' }, { transform: `translate(${tx - x}px, ${ty - y}px) scale(1.2)` }],
+        { duration: 350, easing: 'ease-in', fill: 'forwards' }
+      ).finished;
+      shot.remove();
+      await explode([to]);
+    } else {
+      const a = board[idx(from.r, from.c)], b = board[idx(to.r, to.c)];
+      pieceElAt(from).style.visibility = 'hidden';
+      pieceElAt(to).style.visibility = 'hidden';
+      const clones = await Promise.all([animatePieceFlight(from, to, a, false), animatePieceFlight(to, from, b, false)]);
+      clones.forEach((el) => el.remove());
+    }
+  }
+
   function makeMove(from, to) {
     const piece = board[idx(from[0], from[1])];
     const promoRow = piece.color === 'w' ? 0 : 7;
@@ -1248,13 +1521,10 @@
   function finishMove(from, to, promoType) {
     undoStack.push(snapshot());
     const piece = board[idx(from.r, from.c)];
-    const { next, captured } = simulateMove(board, from, to, promoType);
+    const { next, allCaptured } = simulateMove(board, from, to, promoType);
     board = next;
 
-    if (captured) {
-      if (piece.color === 'w') capturedByWhite.push(captured.type);
-      else capturedByBlack.push(captured.type);
-    }
+    (piece.color === 'w' ? capturedByWhite : capturedByBlack).push(...allCaptured.map((p) => p.type));
 
     // Promotion isn't a capture (nothing was taken from the opponent),
     // but real chess material counting still credits the promoting
@@ -1269,10 +1539,18 @@
     }
 
     enPassantTarget = enPassantAfter(piece, from, to);
-    castleRights = castleRightsAfter(castleRights, piece, from, to);
+    castleRights = castleRightsAfter(castleRights, piece, from, to, next);
+    tricksLeft = tricksAfter(tricksLeft, piece, to);
+    trickMode = false;
+    lastTrick = null;
+    if (to.trick) {
+      const t = CHESS_SETS[chessSet].tricks[to.trick];
+      const who = mode === 'bot' ? (piece.color === BOT ? 'The bot' : 'You') : piece.color === 'w' ? 'White' : 'Black';
+      lastTrick = `${t.icon} ${who} used ${t.name}!`;
+    }
 
-    // Captures and pawn moves can't be reversed, so they restart the count.
-    halfmoveClock = captured || piece.type === 'P' ? 0 : halfmoveClock + 1;
+    // Captures, pawn moves and tricks can't be reversed, so they restart the count.
+    halfmoveClock = allCaptured.length || piece.type === 'P' || to.trick ? 0 : halfmoveClock + 1;
 
     lastMove = { from, to, promo: promoType };
     selected = null;
@@ -1312,7 +1590,8 @@
       return;
     }
 
-    statusEl.textContent = turnText() + (inCheck ? ' — Check!' : '');
+    statusEl.textContent = turnText() + (inCheck ? ' — Check!' : '')
+      + (legal.every((m) => m.to.trick) ? ' Only a party trick can save you!' : '');
     render();
     if (isBotTurn()) playBotMove();
   }
@@ -1359,6 +1638,9 @@
     // A piece still in flight would otherwise land on the fresh board.
     if (animating) return;
     gameId++;
+    tricksLeft = newTricks();
+    trickMode = false;
+    lastTrick = null;
     board = newBoard();
     turn = 'w';
     selected = null;
@@ -1470,6 +1752,23 @@
     return moves.sort((a, b) => b.order - a.order);
   }
 
+  // The side to move's tricks, as moves for the search. Using one has a
+  // cost, so the bot saves them for when they're worth it.
+  const TRICK_COST = 80;
+  function botTricks(pos) {
+    const moves = [];
+    for (let i = 0; i < 64; i++) {
+      const piece = pos.bd[i];
+      if (!piece || piece.color !== pos.color) continue;
+      const from = { r: Math.floor(i / 8), c: i % 8 };
+      for (const to of trickMoves(pos.bd, from.r, from.c, pos.tricks)) {
+        const hit = 'RQ'.includes(to.trick) && pos.bd[idx(to.r, to.c)];
+        moves.push({ from, to, promo: null, piece, target: hit ? hit.type : null, order: hit ? BOT_VALUE[hit.type] : to.trick === 'P' ? 100 : -1 });
+      }
+    }
+    return moves;
+  }
+
   // The position after a move, or null if it would leave the mover's own
   // king attacked (so the move isn't legal).
   function botPlay(pos, m) {
@@ -1479,7 +1778,8 @@
     return {
       bd: next, color: opp(pos.color),
       enPassant: enPassantAfter(m.piece, m.from, m.to),
-      rights: castleRightsAfter(pos.rights, m.piece, m.from, m.to),
+      rights: castleRightsAfter(pos.rights, m.piece, m.from, m.to, next),
+      tricks: tricksAfter(pos.tricks, m.piece, m.to),
     };
   }
 
@@ -1516,6 +1816,18 @@
       if (score >= beta) return score;
       if (score > alpha) alpha = score;
     }
+    // Trying every trick at every step would be far too slow, so the bot
+    // only looks ahead at them when they're the last way out.
+    if (!anyLegal && pos.tricks) {
+      for (const m of botTricks(pos)) {
+        const child = botPlay(pos, m);
+        if (!child) continue;
+        anyLegal = true;
+        const score = -search(child, depth - 1, -beta, -alpha, ply + 1, tick);
+        if (score >= beta) return score;
+        if (score > alpha) alpha = score;
+      }
+    }
     if (!anyLegal) return inCheck ? ply - MATE : 0;   // sooner mates score higher
     return alpha;
   }
@@ -1528,6 +1840,7 @@
   // Would this move draw the game, or start repeating a position?
   function leadsToDraw(m, child) {
     if (isInsufficientMaterial(child.bd)) return true;
+    if (m.to.trick) return false;   // a used trick makes every position after it new
     if (!m.target && m.piece.type !== 'P' && halfmoveClock >= 99) return true;
     enPassantTarget = child.enPassant;
     castleRights = child.rights;
@@ -1538,8 +1851,9 @@
   // restarted while it was thinking.
   async function chooseBotMove(level, thinkMs = HARD_THINK_MS) {
     const id = gameId;
-    const root = { bd: board, color: turn, enPassant: enPassantTarget, rights: castleRights };
-    const options = withRulesRestored(() => botMoves(root, false)
+    const root = { bd: board, color: turn, enPassant: enPassantTarget, rights: castleRights, tricks: tricksLeft };
+    const cost = (o) => (o.m.to.trick ? TRICK_COST : 0);
+    const options = withRulesRestored(() => [...botMoves(root, false), ...(tricksLeft ? botTricks(root) : [])]
       .map((m) => ({ m, child: botPlay(root, m) }))
       .filter((o) => o.child)
       .map((o) => ({ ...o, draw: leadsToDraw(o.m, o.child), score: 0, shuffle: Math.random() })));
@@ -1547,21 +1861,27 @@
     const best = () => options.reduce((a, b) => (b.score > a.score ? b : a)).m;
 
     if (level === 'easy') {
-      if (Math.random() < 0.3) return options[Math.floor(Math.random() * options.length)].m;
-      for (const o of options) o.score = -evaluate(o.child.bd, o.child.color) + Math.random() * 80;
+      const ordinary = options.filter((o) => !o.m.to.trick);
+      if (Math.random() < 0.3 && ordinary.length) return ordinary[Math.floor(Math.random() * ordinary.length)].m;
+      for (const o of options) o.score = -evaluate(o.child.bd, o.child.color) + Math.random() * 80 - cost(o);
       return best();
     }
 
     if (level === 'medium') {
       if (Math.random() < MEDIUM_SLIP) {
-        for (const o of options) o.score = -evaluate(o.child.bd, o.child.color) + Math.random() * 80;
+        for (const o of options) o.score = -evaluate(o.child.bd, o.child.color) + Math.random() * 80 - cost(o);
         return best();
       }
-      withRulesRestored(() => {
-        for (const o of options) {
-          o.score = (o.draw ? 0 : -search(o.child, 1, -Infinity, Infinity, 1, () => {})) + Math.random() * MEDIUM_CARELESSNESS;
+      let paused = performance.now();
+      for (const o of options) {
+        o.score = (o.draw ? 0 : withRulesRestored(() => -search(o.child, 1, -Infinity, Infinity, 1, () => {})))
+          + Math.random() * MEDIUM_CARELESSNESS - cost(o);
+        if (performance.now() - paused > 40) {   // let the page respond to clicks
+          await wait(0);
+          if (id !== gameId) return null;
+          paused = performance.now();
         }
-      });
+      }
       return best();
     }
 
@@ -1581,7 +1901,7 @@
       for (let i = 0; i < options.length; i++) {
         const o = options[i];
         try {
-          const score = o.draw ? 0 : withRulesRestored(() => -search(o.child, depth - 1, -Infinity, -alpha, 1, tick));
+          const score = o.draw ? 0 : withRulesRestored(() => -search(o.child, depth - 1, -Infinity, -alpha - cost(o), 1, tick)) - cost(o);
           if (score > alpha) { alpha = score; bestIndex = i; }
         } catch (e) {
           if (e !== OUT_OF_TIME) throw e;
@@ -1671,7 +1991,9 @@
   // Starting position plus every move since, not just the current position,
   // so Stockfish also knows which positions would be repeats.
   function stockfishPosition() {
-    const line = [...undoStack, snapshot()];
+    let line = [...undoStack, snapshot()];
+    // It doesn't know the tricks, so start from the position after the last one.
+    line = line.slice(Math.max(0, line.findLastIndex((p) => p.lastMove && p.lastMove.to.trick)));
     const moves = line.slice(1).map((p) => moveName(p.lastMove));
     return 'position fen ' + toFen(line[0]) + (moves.length ? ' moves ' + moves.join(' ') : '');
   }
@@ -1679,7 +2001,8 @@
   async function chooseStockfishMove(thinkMs = STOCKFISH_THINK_MS) {
     const id = gameId;
     const position = stockfishPosition();
-    const legal = allLegalMoves(board, turn);
+    const legal = allLegalMoves(board, turn).filter((m) => !m.to.trick);
+    if (!legal.length) return chooseBotMove('hard');   // only a trick can help now
     const worker = await startStockfish();
     const answer = stockfishQueue.then(() => (id !== gameId ? null
       : askStockfish(worker, [position, 'go movetime ' + thinkMs], 'bestmove')));
@@ -1727,7 +2050,16 @@
   const menuLevel = document.getElementById('menuLevel');
   const menuBackBtn = document.getElementById('menuBackBtn');
 
+  const menuSets = document.getElementById('menuSets');
+  let menuSet = chessSet;   // what's picked in the box; only applied once a game starts
+
+  function pickSet(name) {
+    menuSet = name;
+    for (const btn of menuSets.querySelectorAll('button')) btn.setAttribute('aria-pressed', btn.dataset.set === name);
+  }
+
   function showMenu(choosingLevel) {
+    menuSets.hidden = choosingLevel;
     menuTitle.textContent = choosingLevel ? 'Choose a level' : 'Play against a person or play against a bot?';
     menuOpponent.hidden = choosingLevel;
     menuLevel.hidden = !choosingLevel;
@@ -1742,13 +2074,26 @@
     while (animating) await wait(30);   // a bot move may still be landing
     mode = newMode;
     botLevel = level;
+    chessSet = menuSet;
+    document.body.classList.toggle('set-newyear', chessSet === 'newyear');
+    const { name, tricks } = CHESS_SETS[chessSet];
+    trickListEl.hidden = !tricks;
+    trickListEl.innerHTML = tricks
+      ? '<li><b>Party tricks</b>: select a piece, then "Use it". Each side can use each trick once per game, instead of a normal move. Tricks never take a king.' +
+        (level === 'stockfish' ? ' Stockfish only knows normal chess, so it (almost) never uses tricks. Surprise it!' : '') + '</li>' +
+        Object.values(tricks).map((t) => `<li>${t.icon} <b>${t.piece}, ${t.name}</b>: ${t.text}</li>`).join('')
+      : '';
     modeLabelEl.textContent = mode === 'bot'
       ? `You (White) vs Bot (Black) · ${level[0].toUpperCase()}${level.slice(1)}`
       : 'Player vs Player';
+    if (tricks) modeLabelEl.textContent += ` · ${name} set`;
     if (level === 'stockfish') startStockfish().catch(() => {});   // get it ready before the first reply
     reset();
   }
 
+  const trickListEl = document.getElementById('trickList');
+  for (const btn of menuSets.querySelectorAll('button')) btn.addEventListener('click', () => pickSet(btn.dataset.set));
+  trickBtn.addEventListener('click', toggleTrick);
   document.getElementById('pvpBtn').addEventListener('click', () => startGame('pvp', null));
   document.getElementById('pvbBtn').addEventListener('click', () => showMenu(true));
   for (const btn of menuLevel.children) btn.addEventListener('click', () => startGame('bot', btn.dataset.level));
@@ -1756,7 +2101,7 @@
     if (menuLevel.hidden) menuBackdrop.hidden = true;
     else showMenu(false);
   });
-  document.getElementById('changeBtn').addEventListener('click', () => showMenu(false));
+  document.getElementById('changeBtn').addEventListener('click', () => { pickSet(chessSet); showMenu(false); });
 
   document.getElementById('resetBtn').addEventListener('click', reset);
   undoBtn.addEventListener('click', undo);
