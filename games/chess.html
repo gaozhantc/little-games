@@ -1009,9 +1009,15 @@
     });
   }
 
-  function tricksAfter(tricks, piece, to) {
-    if (!to.trick) return tricks;
-    return { ...tricks, [piece.color]: { ...tricks[piece.color], [to.trick]: tricks[piece.color][to.trick] - 1 } };
+  // Uses up a played trick. A piece that joins the game (a promoted pawn, or a
+  // pawn the king brought back) comes with one use of its own trick.
+  function tricksAfter(tricks, piece, to, promoType) {
+    const joined = promoType || (to.trick === 'K' ? 'P' : null);
+    if (!tricks || !(piece.type in tricks[piece.color])) return tricks;   // no tricks, or a bot
+    const left = { ...tricks[piece.color] };
+    if (to.trick) left[to.trick]--;
+    if (joined) left[joined]++;
+    return { ...tricks, [piece.color]: left };
   }
 
   function isLegalCastle(bd, color, side) {
@@ -1300,7 +1306,7 @@
     const { type, frozen } = board[idx(...selected)];
     const t = CHESS_SETS[chessSet].tricks[type];
     const left = tricksLeft[turn][type];
-    const title = `${t.icon} ${t.name}${t.uses && left ? ` (${left} left)` : ''}: `;
+    const title = `${t.icon} ${t.name}${left && (t.uses || left > 1) ? ` (${left} left)` : ''}: `;
     const dead = deadCount(board);
     if (frozen) trickTextEl.textContent = `🧊 A red packet hit this piece. It can't move for ${frozen === 1 ? 'this turn' : `${frozen} turns`}.`;
     else if (!left) trickTextEl.textContent = title + (t.uses ? 'all used up' : 'already used this game');
@@ -1902,7 +1908,7 @@
 
     enPassantTarget = enPassantAfter(piece, from, to);
     castleRights = castleRightsAfter(castleRights, piece, from, to, next);
-    tricksLeft = tricksAfter(tricksLeft, piece, to);
+    tricksLeft = tricksAfter(tricksLeft, piece, to, promoType);
     trickMode = false;
     lastTrick = null;
     if (to.trick) {
@@ -2417,7 +2423,7 @@
     trickListEl.hidden = !tricks;
     trickListEl.innerHTML = tricks
       ? '<li><b>Party tricks</b>: select a piece, then "Use it". ' +
-        (mode === 'bot' ? 'You can use each trick' : 'Each side can use each trick') + ' once per game (firecrackers 4 times), instead of a normal move. Tricks never take a king.' +
+        (mode === 'bot' ? 'You can use each trick' : 'Each side can use each trick') + ' once per game (firecrackers 4 times), instead of a normal move. Promoted pawns and pawns brought back to life come with an extra use of their trick. Tricks never take a king.' +
         (mode === 'bot' ? " The bot has no tricks and doesn't know about yours. Surprise it!" : '') + '</li>' +
         Object.values(tricks).map((t) => `<li>${t.icon} <b>${t.piece}, ${t.name}</b>: ${t.text}</li>`).join('')
       : '';
