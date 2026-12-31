@@ -105,7 +105,7 @@
   /* Darkens whichever square color is already there (light or dark),
      rather than tinting it a different color -- keeps the checkered
      pattern's own identity while still reading as "this one's picked." */
-  .sq.selected { filter: brightness(0.65); }
+  .sq.selected { z-index: 3; filter: brightness(0.65); }   /* above its neighbours, so the enlarged piece isn't cut off */
   .sq.in-check { box-shadow: inset 0 0 0 4px var(--check-glow); }
 
   /* Checkmate celebration -- the exact same effect as this project's
@@ -139,7 +139,7 @@
      transition -- render() tears down and rebuilds the whole board on
      every state change, so there's no "previous state" for a transition
      to animate from; a freshly-created element just plays this once. */
-  .piece.enlarged { animation: pieceEnlarge 0.15s ease-out forwards; }
+  .piece.enlarged { animation: pieceEnlarge 0.15s ease-out forwards; pointer-events: none; }   /* clicks on the part that sticks out go to the square below */
   @keyframes pieceEnlarge {
     from { transform: scale(1); }
     to   { transform: scale(1.35); }
