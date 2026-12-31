@@ -23,6 +23,13 @@
     'piece-R': `<path d="M34 38L31 72H69L66 38Z" ${body}/>
       <path d="M25 14H38V23H44V14H56V23H62V14H75V35Q75 41 69 41H31Q25 41 25 35Z" ${body}/><path d="M50 52V61" ${detail}/>${base}`,
 
+    // New Year's rook: a firework rocket on the usual base, with a castle top for a tip.
+    'piece-R-firework': `<path d="M35 63C24 68 17 62 18 52" fill="none" stroke="var(--piece-line)" stroke-width="4.5" stroke-linecap="round"/>
+      <path d="M18 34L21 42L29 40L25 47L30 54L22 53L18 60L14 53L6 54L11 47L7 40L15 42Z" fill="#ffd23f" stroke="#e8871e" stroke-width="2.5" stroke-linejoin="round"/>
+      <rect x="33" y="32" width="34" height="42" fill="#e3262f"/><path d="M33 49L67 37V46L33 58ZM33 66L67 54V63L33 74Z" fill="#ffc933"/>
+      <rect x="33" y="32" width="34" height="42" fill="none" stroke="var(--piece-line)" stroke-width="4.5"/>
+      <path d="M26 8H38V16H44V8H56V16H62V8H74V27Q74 34 67 34H33Q26 34 26 27Z" ${body}/><path d="M36 26H64" ${detail}/>${base}`,
+
     'piece-N': `<path d="M34 72C34 59 46 54 48 44C42 49 37 54 30 55C22 56 17 48 20 41C23 33 31 29 34 22L33 8L45 16C64 16 78 32 77 53C77 61 74 67 72 72Z" ${body}/>
       <path d="M53 24C64 29 69 41 67 58" ${detail}/><circle cx="39" cy="30" r="3.6" fill="var(--piece-detail)"/>
       <circle cx="26" cy="45" r="2.2" fill="var(--piece-detail)"/>${base}`,
