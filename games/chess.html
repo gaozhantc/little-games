@@ -5,6 +5,7 @@
 <script src="../live-reload.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Chess</title>
+<link rel="stylesheet" href="../chess-pieces.css" />
 <style>
   :root {
     --bg: #faf7f2;
@@ -21,8 +22,12 @@
     --check-glow: rgba(192, 57, 43, 0.55);
     --last-move: rgba(155, 199, 0, 0.45);
     --win-bg: #fcebd9;
+    /* One square. Everything on the board is sized from it, so it all
+       shrinks together on a phone (the 48px is margins, numbers and border). */
+    --sq: min(56px, calc((100vw - 48px) / 8));
   }
   * { box-sizing: border-box; }
+  html { overflow-x: hidden; }   /* explosions and confetti may fly off the sides */
   html, body {
     margin: 0;
     min-height: 100%;
@@ -58,6 +63,7 @@
     flex-direction: column;
     justify-content: space-around;
     margin-right: 4px;
+    height: calc(var(--sq) * 8 + 4px);   /* the board without the letters under it */
   }
   .ranks span, .files span {
     font-size: 11px;
@@ -65,13 +71,14 @@
     width: 16px;
     text-align: center;
   }
-  .files { display: flex; justify-content: space-around; margin-top: 2px; padding-left: 20px; }
+  .files { display: flex; justify-content: space-around; margin-top: 2px; padding: 0 2px; }
 
   .board {
     position: relative;   /* anchors the absolutely-positioned flying piece during a move */
     display: grid;
-    grid-template-columns: repeat(8, 56px);
-    grid-template-rows: repeat(8, 56px);
+    grid-template-columns: repeat(8, var(--sq));
+    grid-template-rows: repeat(8, var(--sq));
+    touch-action: manipulation;   /* no zooming on a quick double tap */
     border: 2px solid var(--dark-sq);
     border-radius: 4px;
     /* No overflow:hidden: capture explosions and the checkmate glow must
@@ -87,7 +94,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 36px;
+    font-size: calc(var(--sq) * 0.643);
     line-height: 1;
     cursor: pointer;
     user-select: none;
@@ -148,7 +155,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 36px;
+    font-size: calc(var(--sq) * 0.643);
     line-height: 1;
     pointer-events: none;
     z-index: 30;
@@ -207,8 +214,8 @@
 
   .sq .legal-dot {
     position: absolute;
-    width: 16px;
-    height: 16px;
+    width: calc(var(--sq) * 0.286);
+    height: calc(var(--sq) * 0.286);
     border-radius: 50%;
     background: var(--legal-dot);
     z-index: 1;
@@ -221,7 +228,7 @@
     z-index: 1;
   }
 
-  .btn-row { display: flex; gap: 10px; }
+  .btn-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
   #undoBtn, #changeBtn {
     background: var(--panel);
     color: var(--ink);
@@ -327,9 +334,10 @@
   body.set-newyear .board { --light-sq: #f3e3b3; --dark-sq: #6f86c9; --legal-dot: rgba(176, 63, 214, 0.55); border-color: #d4a72c; }
   .badge {
     position: absolute;
-    right: -9px;
-    bottom: -5px;
-    font-size: 15px;
+    right: calc(var(--sq) * -0.16);
+    bottom: calc(var(--sq) * -0.09);
+    font-size: calc(var(--sq) * 0.268);
+    font-family: system-ui, sans-serif;
     line-height: 1;
     text-shadow: none;
   }
@@ -344,7 +352,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 24px;
+    font-size: calc(var(--sq) * 0.43);
     font-weight: 800;
     color: #7a1fa0;
     text-shadow: 0 0 4px #fff, 0 0 4px #fff;
@@ -352,15 +360,27 @@
   .piece.frozen::after {
     content: '🧊' attr(data-frozen);
     position: absolute;
-    left: -8px;
-    top: -4px;
-    font-size: 14px;
+    left: calc(var(--sq) * -0.14);
+    top: calc(var(--sq) * -0.07);
+    font-size: calc(var(--sq) * 0.25);
+    font-family: system-ui, sans-serif;
     font-weight: 800;
     line-height: 1;
     color: #0b4f9e;
     text-shadow: 0 0 3px #fff, 0 0 3px #fff;
   }
-  .flying-trick { position: absolute; font-size: 34px; line-height: 1; pointer-events: none; z-index: 34; }
+  .flying-trick {
+    position: absolute;
+    width: var(--sq);
+    height: var(--sq);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: calc(var(--sq) * 0.607);
+    line-height: 1;
+    pointer-events: none;
+    z-index: 34;
+  }
   .trick-bar {
     display: flex;
     align-items: center;
@@ -391,7 +411,7 @@
   .trick-list b { color: var(--ink); }
   .trick-bar[hidden], .trick-bar button[hidden], .trick-list[hidden] { display: none; }
 
-  .menu-sets { display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 14px; color: var(--ink-soft); }
+  .menu-sets { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; font-size: 14px; color: var(--ink-soft); }
   .menu-sets[hidden] { display: none; }
   .menu-sets button {
     background: none;
@@ -450,13 +470,26 @@
   .mode-label { font-size: 13px; color: var(--ink-soft); min-height: 16px; margin-top: -6px; }
 
   .rules { color: var(--ink-soft); font-size: 12px; text-align: center; max-width: 420px; line-height: 1.55; }
+
+  @media (max-width: 600px) {
+    .page { padding: 16px 12px 32px; gap: 12px; }
+    .btn-row { gap: 8px; }
+    .btn-row button { padding-left: 14px !important; padding-right: 14px !important; }
+    .menu-box { padding: 28px 20px 24px; gap: 22px; min-height: 0; }
+    .menu-box h2 { font-size: 21px; }
+  }
+  /* A phone held sideways: fit the board and its letters to the height. */
+  @media (orientation: landscape) and (max-height: 500px) {
+    :root { --sq: calc((100vh - 36px) / 8); }
+    .menu-box { min-height: 0; padding: 18px 24px; gap: 14px; }
+  }
 </style>
 </head>
 <body>
 
 <div class="page">
   <a class="back-link" href="../index.html">← Little Games</a>
-  <h1>♞ Chess</h1>
+  <h1><span class="chess-glyph">♞</span> Chess</h1>
   <div class="status" id="status">White to move</div>
   <div class="mode-label" id="modeLabel"></div>
 
@@ -1174,7 +1207,7 @@
         if (piece) {
           const span = document.createElement('span');
           const isSelected = selected && selected[0] === r && selected[1] === c;
-          span.className = 'piece ' + (piece.color === 'w' ? 'white-piece' : 'black-piece') + (isSelected ? ' enlarged' : '');
+          span.className = 'piece chess-glyph ' + (piece.color === 'w' ? 'white-piece' : 'black-piece') + (isSelected ? ' enlarged' : '');
           span.textContent = PIECE_GLYPH[piece.type];
           if (piece.frozen) {
             span.classList.add('frozen');
@@ -1319,7 +1352,7 @@
       // rules are compound selectors (.piece.white-piece), so without
       // it neither matches and the flying clone falls back to the
       // default dark ink color regardless of which side it belongs to.
-      flying.className = 'flying-piece piece ' + (piece.color === 'w' ? 'white-piece' : 'black-piece');
+      flying.className = 'flying-piece piece chess-glyph ' + (piece.color === 'w' ? 'white-piece' : 'black-piece');
       flying.textContent = PIECE_GLYPH[piece.type];
       flying.style.left = startX + 'px';
       flying.style.top = startY + 'px';
@@ -1406,8 +1439,9 @@
     // top end (scale === 1 leaves every number exactly as it was).
     const peak1 = 1 + (2.6 - 1) * scale;
     const peak2 = 1 + (1.9 - 1) * scale;
-    const glow1 = 70 * scale, spread1 = 36 * scale;
-    const glow2 = 40 * scale, spread2 = 20 * scale;
+    const px = scale * sqRect.width / 56;   // smaller on a smaller board
+    const glow1 = 70 * px, spread1 = 36 * px;
+    const glow2 = 40 * px, spread2 = 20 * px;
 
     burst.animate(
       [
@@ -1419,7 +1453,7 @@
       { duration: 600, easing: 'ease-out', fill: 'forwards' }
     ).finished.then(() => burst.remove());
 
-    spawnCaptureShards(square, origin, sqRect, scale);
+    spawnCaptureShards(square, origin, sqRect, px);
   }
 
   const SHARD_COLORS = ['#ffdd8c', '#ff8c1e', '#d9622b', '#c0392b'];
@@ -1530,11 +1564,11 @@
     // Flies an emoji from one square to another and leaves it there.
     const shoot = async (icon, a, b) => {
       const origin = boardOrigin();
-      const centre = (q) => {
+      const corner = (q) => {
         const rect = boardEl.children[idx(q.r, q.c)].getBoundingClientRect();
-        return [rect.left - origin.x + rect.width / 2 - 20, rect.top - origin.y + rect.height / 2 - 18];
+        return [rect.left - origin.x, rect.top - origin.y];
       };
-      const [x, y] = centre(a), [tx, ty] = centre(b);
+      const [x, y] = corner(a), [tx, ty] = corner(b);
       const shot = document.createElement('span');
       shot.className = 'flying-trick';
       shot.textContent = icon;
@@ -1594,7 +1628,7 @@
     promoChoices.innerHTML = '';
     for (const t of ['Q', 'R', 'B', 'N']) {
       const btn = document.createElement('button');
-      btn.className = 'piece ' + (color === 'w' ? 'white-piece' : 'black-piece');
+      btn.className = 'piece chess-glyph ' + (color === 'w' ? 'white-piece' : 'black-piece');
       btn.textContent = PIECE_GLYPH[t];
       btn.addEventListener('click', () => {
         promoBackdrop.hidden = true;

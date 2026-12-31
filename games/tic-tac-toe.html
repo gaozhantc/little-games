@@ -17,8 +17,12 @@
     --o-color: #c0392b;
     --win-bg: #fcebd9;
     --steal-hover: #fff3e0;
+    /* The whole 5x5 board, invisible ring included, has to fit on a phone. */
+    --gap: 8px;
+    --cell: min(96px, calc((100vw - 24px - 4 * var(--gap)) / 5));
   }
   * { box-sizing: border-box; }
+  html { overflow-x: hidden; }   /* confetti may fly off the sides */
   html, body {
     margin: 0;
     min-height: 100%;
@@ -50,9 +54,10 @@
   .board-wrap { position: relative; }
   .board {
     display: grid;
-    grid-template-columns: repeat(5, 96px);
-    grid-template-rows: repeat(5, 96px);
-    gap: 8px;
+    grid-template-columns: repeat(5, var(--cell));
+    grid-template-rows: repeat(5, var(--cell));
+    gap: var(--gap);
+    touch-action: manipulation;   /* no zooming on a quick double tap */
   }
 
   .cell {
@@ -60,7 +65,8 @@
     background: var(--panel);
     border: none;
     border-radius: 10px;
-    font-size: 42px;
+    font-size: calc(var(--cell) * 0.4375);
+    padding: 0;
     font-weight: 700;
     cursor: pointer;
     display: flex;
@@ -69,8 +75,10 @@
     color: var(--ink);
   }
   .cell:disabled { cursor: default; }
-  .cell:not(:disabled):hover { background: #f3eee5; }
-  .cell.stealable:not(:disabled):hover { background: var(--steal-hover); }
+  @media (hover: hover) {   /* on touch screens the tint would stick after a tap */
+    .cell:not(:disabled):hover { background: #f3eee5; }
+    .cell.stealable:not(:disabled):hover { background: var(--steal-hover); }
+  }
 
   /* Deliberately no :hover rule here — the outer ring stays fully
      invisible even on hover (cursor:pointer, inherited from .cell, is
@@ -97,7 +105,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 30px;
+    font-size: calc(var(--cell) * 0.3125);
     pointer-events: none;
   }
 
@@ -113,7 +121,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 72px;
+    font-size: calc(var(--cell) * 0.75);
     pointer-events: none;
     opacity: 0.9;
   }
@@ -124,7 +132,19 @@
     100% { transform: scale(1); opacity: 0.9; }
   }
 
-  .spider { position: absolute; font-size: 56px; width: 56px; height: 56px; line-height: 56px; text-align: center; z-index: 10; }
+  /* These are placed by their centre: the negative margin is half their size. */
+  .spider, .meteor, .flying-diamond {
+    position: absolute;
+    font-size: var(--size);
+    width: var(--size);
+    height: var(--size);
+    line-height: var(--size);
+    margin: calc(var(--size) / -2);
+    text-align: center;
+  }
+  .spider { --size: calc(var(--cell) * 0.583); z-index: 10; }
+  .meteor { --size: calc(var(--cell) * 0.833); z-index: 10; }
+  .flying-diamond { --size: calc(var(--cell) / 3); z-index: 15; pointer-events: none; }
 
   .confetti-layer {
     position: absolute;
@@ -139,9 +159,6 @@
     height: 16px;
     border-radius: 2px;
   }
-
-  .meteor { position: absolute; font-size: 80px; width: 80px; height: 80px; line-height: 80px; text-align: center; z-index: 10; }
-  .flying-diamond { position: absolute; font-size: 32px; width: 32px; height: 32px; line-height: 32px; text-align: center; z-index: 15; pointer-events: none; }
 
   /* A different, destructive animation from the golden win-explosion —
      a hot red/orange flash as the cell gets wiped, not a celebration.
@@ -225,6 +242,17 @@
     cursor: pointer;
   }
   #hideRulesBtn:hover { background: #f3eee5; }
+
+  @media (max-width: 600px) {
+    :root { --gap: 6px; }
+    .page { padding: 16px 12px 32px; gap: 16px; }
+    /* In the corner it would cover the title, so it goes above it instead. */
+    #meteorModeToggle { position: static; }
+  }
+  /* A phone held sideways: fit the board to the height. */
+  @media (orientation: landscape) and (max-height: 500px) {
+    :root { --gap: 6px; --cell: calc((100vh - 16px - 4 * var(--gap)) / 5); }
+  }
 </style>
 </head>
 <body>
@@ -247,9 +275,9 @@
 
   <div id="rulesWrap">
     <p class="rules">
-      The board is bigger than it looks — the invisible squares around the edge are real and playable, with the exact same rules as the visible center (except the very first move of the game, which always has to land on a visible square). This is always true, regardless of the toggle top-right.
+      The board is bigger than it looks — the invisible squares around the edge are real and playable, with the exact same rules as the visible center (except the very first move of the game, which always has to land on a visible square). This is always true, regardless of the toggle at the top.
       <b>Traditional rule:</b> 3 in a row anywhere on the board — horizontal, vertical, or diagonal — wins outright. Also always true.
-      Everything below this line only happens while "No One Would Win Mode" (top-right) is ON — switch it off and no squares can be stolen at all, just plain placement on empty squares until someone gets 3 in a row or the board fills up.
+      Everything below this line only happens while "No One Would Win Mode" (at the top) is ON — switch it off and no squares can be stolen at all, just plain placement on empty squares until someone gets 3 in a row or the board fills up.
       <b>Steal rule:</b> click an opponent's square to steal it instead of playing an empty one — but a stolen square locks forever (translucent lock) and can never change hands again.
       <b>Cooldown:</b> you can't steal twice in a row on your own consecutive turns — if you just stole, your next move has to be a normal placement.
       <b>An L-shape</b> — a bent corner of 3 of your own marks, not a straight line — calls down a meteor instead, wiping out those 3 squares plus two random squares the opponent had played.
@@ -593,8 +621,8 @@
 
     const boardRect = boardEl.getBoundingClientRect();
     const targetRect = boardEl.children[line[0]].getBoundingClientRect();   // land on the L's corner
-    const landX = targetRect.left - boardRect.left + targetRect.width / 2 - 40;   // half of the now-80px meteor
-    const landY = targetRect.top - boardRect.top + targetRect.height / 2 - 40;
+    const landX = targetRect.left - boardRect.left + targetRect.width / 2;
+    const landY = targetRect.top - boardRect.top + targetRect.height / 2;
 
     const meteorEl = document.createElement('div');
     meteorEl.className = 'meteor';
@@ -653,8 +681,8 @@
     const fromRect = boardEl.children[fromIndex].getBoundingClientRect();
     const toRect = boardEl.children[toIndex].getBoundingClientRect();
 
-    const startX = fromRect.left - boardRect.left + fromRect.width / 2 - 16;
-    const startY = fromRect.top - boardRect.top + fromRect.height / 2 - 16;
+    const startX = fromRect.left - boardRect.left + fromRect.width / 2;
+    const startY = fromRect.top - boardRect.top + fromRect.height / 2;
     const dx = toRect.left - fromRect.left;
     const dy = toRect.top - fromRect.top;
     const lift = -90;   // how high it rises at the midpoint of its flight
@@ -759,8 +787,8 @@
   // this point would read the wrong, shrunk box. Capturing both rects
   // once, before anything explodes, sidesteps that entirely.
   function flyBetweenRects(boardRect, fromRect, toRect, emoji) {
-    const startX = fromRect.left - boardRect.left + fromRect.width / 2 - 16;
-    const startY = fromRect.top - boardRect.top + fromRect.height / 2 - 16;
+    const startX = fromRect.left - boardRect.left + fromRect.width / 2;
+    const startY = fromRect.top - boardRect.top + fromRect.height / 2;
     const dx = toRect.left - fromRect.left;
     const dy = toRect.top - fromRect.top;
     const lift = -90;
@@ -874,8 +902,8 @@
     const spiderEl = document.createElement('div');
     spiderEl.className = 'spider';
     spiderEl.textContent = '🕷️';
-    spiderEl.style.left = (boardRect.width / 2 - 28) + 'px';
-    spiderEl.style.top = (boardRect.height / 2 - 28) + 'px';
+    spiderEl.style.left = (boardRect.width / 2) + 'px';
+    spiderEl.style.top = (boardRect.height / 2) + 'px';
     confettiLayerEl.appendChild(spiderEl);
 
     await spiderEl.animate(
