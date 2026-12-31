@@ -23,10 +23,10 @@
   // New Year's bishop: a beer mug on the usual base, with the bishop's hat in the foam.
   const mug = {
     glass: `<path d="M38 48H32Q25 48 25 54V59Q25 65 32 65H38" fill="none" stroke="var(--piece-line)" stroke-width="11"/><path d="M38 48H32Q25 48 25 54V59Q25 65 32 65H38" fill="none" stroke="#ffe9a8" stroke-width="3.5"/>
-      <path d="M37 38H63L61 74H39Z" fill="#ffb52e" stroke="var(--piece-line)" stroke-width="4.5" stroke-linejoin="round"/><path d="M50 53V68" stroke="#e08a12" stroke-width="3.5" stroke-linecap="round"/>
-      <g fill="#fff3c4"><circle cx="43.5" cy="64" r="2"/><circle cx="44" cy="54" r="1.7"/><circle cx="56.5" cy="58" r="2.2"/><circle cx="55.5" cy="67" r="1.6"/></g>${base}`,
+      <path d="M37 38H63L61 74H39Z" fill="#ffb52e" stroke="var(--piece-line)" stroke-width="4.5" stroke-linejoin="round"/>
+      <g fill="#fff3c4"><circle cx="44" cy="65" r="2"/><circle cx="45" cy="53" r="2"/><circle cx="51" cy="59" r="1.8"/><circle cx="56" cy="66" r="2"/></g>${base}`,
     hat: `<path d="M50 9C58 16 63 24 61 31Q59 37 54 37H46Q41 37 39 31C37 24 42 16 50 9Z" ${body}/><circle cx="50" cy="7" r="5" ${trim}/><path d="M54 18L48 26" ${detail}/>`,
-    foam: `<path d="M34 41C29 36 33 29 40 32C43 28 48 28 50 31C53 28 58 28 60 32C67 29 71 36 66 41C67 50 58 51 57 45C54 48 50 47 48 45C46 47 44 47 43 46C43 55 34 54 35 44Z" fill="#fffdf3" stroke="var(--piece-line)" stroke-width="4" stroke-linejoin="round"/>`,
+    foam: `<path d="M37 43C32 42 32 35 38 35C41 32 46 32 50 34C54 32 59 32 62 35C68 35 68 42 63 43H59C59 50 52 50 52 43Z" fill="#fffdf3" stroke="var(--piece-line)" stroke-width="4" stroke-linejoin="round"/>`,
   };
 
   const drawings = {
