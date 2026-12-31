@@ -44,11 +44,11 @@
       <path d="M84 3L88 12L98 13L90 20L93 30L84 25L75 30L77 20L70 13L80 12Z" fill="#ffd23f" stroke="#e8871e" stroke-width="3" stroke-linejoin="round"/>
       <g transform="rotate(35 45 60)"><rect x="28" y="27" width="34" height="66" rx="7" fill="#e02f2f" stroke="#7d1414" stroke-width="5"/>
       <path d="M29 42H61M29 78H61" stroke="#ffd23f" stroke-width="8"/></g>`,
-    'trick-rocket': `<g transform="rotate(40 50 50)"><path d="M40 76L50 99L60 76Z" fill="#ffb01f" stroke="#e8661e" stroke-width="4" stroke-linejoin="round"/>
-      <path d="M34 50L17 76L36 74ZM66 50L83 76L64 74Z" fill="#e02f2f" stroke="#2b3350" stroke-width="5" stroke-linejoin="round"/>
-      <path d="M50 3C69 20 70 50 63 77H37C30 50 31 20 50 3Z" fill="#f4f6fb" stroke="#2b3350" stroke-width="5" stroke-linejoin="round"/>
-      <path d="M50 3C59 11 63 20 65 29H35C37 20 41 11 50 3Z" fill="#e02f2f" stroke="#2b3350" stroke-width="5" stroke-linejoin="round"/>
-      <circle cx="50" cy="45" r="8" fill="#59b7f0" stroke="#2b3350" stroke-width="5"/></g>`,
+    'trick-lantern': `<path d="M50 2V12M50 84V90" stroke="#a86d12" stroke-width="5" stroke-linecap="round"/>
+      <path d="M43 88V99M50 89V100M57 88V99" stroke="#e8871e" stroke-width="4" stroke-linecap="round"/>
+      <path d="M50 15C84 15 94 32 94 48S84 81 50 81S6 64 6 48S16 15 50 15Z" fill="#e3262f" stroke="#7d1018" stroke-width="5"/>
+      <path d="M50 16C70 24 72 72 50 80C28 72 30 24 50 16Z" fill="#ff5a3c" stroke="#ffcf4a" stroke-width="4"/><path d="M50 17V79" stroke="#ffcf4a" stroke-width="4"/>
+      <rect x="31" y="9" width="38" height="11" rx="4" fill="#ffcf4a" stroke="#a86d12" stroke-width="4"/><rect x="31" y="77" width="38" height="11" rx="4" fill="#ffcf4a" stroke="#a86d12" stroke-width="4"/>`,
     'trick-cheers': ['rotate(14 28 55)', 'translate(100 0) scale(-1 1) rotate(14 28 55)'].map((t) => `<g transform="${t}" stroke="#6b5420" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">
       <path d="M28 62V90M16 91H40" fill="none"/><path d="M13 22H43L40 48Q37 63 28 63Q19 63 16 48Z" fill="#fffbe8"/><path d="M15 36H41L40 48Q37 63 28 63Q19 63 16 48Z" fill="#ffd23f"/></g>`).join('')
       + '<path d="M50 4V14M36 6L40 14M64 6L60 14" stroke="#ff9d1e" stroke-width="5" stroke-linecap="round"/>',
@@ -57,9 +57,16 @@
     'trick-redpacket': `<rect x="19" y="5" width="62" height="90" rx="8" fill="#d9232e" stroke="#7d1018" stroke-width="5"/>
       <path d="M21 14Q50 56 79 14" fill="none" stroke="#ffcf4a" stroke-width="5"/><circle cx="50" cy="43" r="14" fill="#ffcf4a" stroke="#a86d12" stroke-width="4"/>
       <path d="M50 36L56 43L50 50L44 43Z" fill="#d9232e"/><path d="M35 77H65" stroke="#ffcf4a" stroke-width="6" stroke-linecap="round"/>`,
-    'trick-tophat': `<path d="M27 14H73L69 72H31Z" fill="#33303f" stroke="#0f0d16" stroke-width="5" stroke-linejoin="round"/>
-      <path d="M30 52H70L69 68H31Z" fill="#e02f2f"/><rect x="7" y="70" width="86" height="16" rx="8" fill="#33303f" stroke="#0f0d16" stroke-width="5"/>
-      <path d="M38 24L39 42" stroke="#77728c" stroke-width="5" stroke-linecap="round"/>`,
+    // A gold ingot, the boat-shaped kind the God of Fortune carries.
+    'trick-ingot': `<ellipse cx="50" cy="42" rx="25" ry="20" fill="#ffdf73" stroke="#a86d12" stroke-width="5"/>
+      <path d="M5 30C16 46 32 52 50 52S84 46 95 30C99 62 82 86 50 86S1 62 5 30Z" fill="#ffc933" stroke="#a86d12" stroke-width="5" stroke-linejoin="round"/>
+      <path d="M18 56Q24 70 38 75" fill="none" stroke="#fff3c4" stroke-width="5" stroke-linecap="round"/>`,
+    coin: `<circle cx="50" cy="50" r="42" fill="#ffc933" stroke="#a86d12" stroke-width="7"/><circle cx="50" cy="50" r="29" fill="#ffdf73" stroke="#c98a10" stroke-width="5"/>
+      <rect x="39" y="39" width="22" height="22" rx="3" fill="#a86d12"/>`,
+    // The God of Fortune's hat, sized to sit on the king.
+    'fortune-hat': `<path d="M30 30C16 22 4 24 3 31S16 41 31 37ZM70 30C84 22 96 24 97 31S84 41 69 37Z" fill="#ffc933" stroke="#7d1018" stroke-width="4" stroke-linejoin="round"/>
+      <path d="M29 42V22Q29 14 37 14Q39 0 50 0T63 14Q71 14 71 22V42Z" fill="#e3262f" stroke="#7d1018" stroke-width="4.5" stroke-linejoin="round"/>
+      <path d="M27 33H73V43Q50 49 27 43Z" fill="#ffc933" stroke="#7d1018" stroke-width="4" stroke-linejoin="round"/><circle cx="50" cy="20" r="7" fill="#ffdf73" stroke="#a86d12" stroke-width="3"/>`,
     flame: `<path d="M50 4C56 24 84 36 80 66C78 86 64 96 50 96C36 96 22 86 20 66C18 48 34 42 36 26C44 32 48 20 50 4Z" fill="#ff7a1e"/>
       <path d="M50 38C54 50 68 56 66 73C65 86 58 92 50 92C42 92 35 86 34 73C33 60 46 54 50 38Z" fill="#ffe45c"/>`,
     ice: `<path d="M50 6L90 26V72L50 94L10 72V26Z" fill="#9fdcfb" stroke="#1f6fb0" stroke-width="6" stroke-linejoin="round"/>

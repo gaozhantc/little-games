@@ -366,8 +366,8 @@
     box-shadow: 0 1px 2px rgba(0,0,0,0.4);
   }
   .frozen-mark .sprite { width: calc(var(--sq) * 0.28); height: calc(var(--sq) * 0.28); }
-  /* The pawn about to blow up, drawn again above the board with its fuse. */
-  .fuse { position: absolute; overflow: visible; pointer-events: none; z-index: 31; }
+  /* A trick's animation, drawn above the board over the piece that uses it. */
+  .trick-art { position: absolute; overflow: visible; pointer-events: none; z-index: 31; }
   .flying-trick {
     position: absolute;
     width: var(--sq);
@@ -482,7 +482,7 @@
 </head>
 <body>
 <!-- Raise the number when chess-pieces.js changes, so nobody is left with an old saved copy. -->
-<script src="../chess-pieces.js?v=2"></script>
+<script src="../chess-pieces.js?v=3"></script>
 
 <div class="page">
   <a class="back-link" href="../index.html">← Little Games</a>
@@ -635,11 +635,11 @@
       pieces: { P: 'piece-P-coin' },   // drawings that replace the usual ones, except for a bot
       tricks: {
         P: { icon: '🧨', sprite: 'trick-firecracker', piece: 'Pawn', name: 'Firecracker', uses: 4, text: 'blows itself up with every enemy piece touching it, except the king. Works 4 times per game' },
-        N: { icon: '🚀', sprite: 'trick-rocket', piece: 'Knight', name: 'Rocket', text: 'flies to any empty square' },
+        N: { icon: '🏮', sprite: 'trick-lantern', piece: 'Knight', name: 'Lantern flight', text: 'floats on a lantern to any empty square' },
         B: { icon: '🥂', sprite: 'trick-cheers', piece: 'Bishop', name: 'Cheers', text: 'swaps places with another of your pieces' },
         R: { icon: '💥', sprite: 'trick-firework', piece: 'Rook', name: 'Firework', text: 'shoots the first enemy in a straight line without moving' },
         Q: { icon: '🧧', sprite: 'trick-redpacket', piece: 'Queen', name: 'Red packet barrage', text: 'wakes up once 5 pieces have died in the game, yours or theirs. Fires three red packets side by side in one direction. Each hits the first piece in its way, even your own: pieces worth less than 5 die, rooks and queens can\'t move for two rounds (they still guard squares), and kings are unharmed' },
-        K: { icon: '🎩', sprite: 'trick-tophat', piece: 'King', name: 'Midnight dash', text: 'dashes to an empty square two steps away' },
+        K: { icon: '💰', sprite: 'trick-ingot', piece: 'King', name: 'God of Fortune', text: 'brings one of your dead pawns back to life on an empty square next to the king (not on the first or last row)' },
       },
     },
   };
@@ -925,7 +925,7 @@
       }
     } else if (type === 'Q') {
       // Aimed at the square next to the queen, which gives the direction.
-      for (const [dr, dc] of deadCount(bd) >= BARRAGE_WAKES_AT ? ROOK_D : []) {
+      for (const [dr, dc] of isAwake(bd, color, 'Q') ? ROOK_D : []) {
         const to = { r: r + dr, c: c + dc };
         const hitsEnemy = redPackets(bd, { r, c }, to).some((q) => {
           const p = bd[idx(q.end.r, q.end.c)];
@@ -937,7 +937,8 @@
       for (let i = 0; i < 64; i++) {
         const rr = Math.floor(i / 8), cc = i % 8, there = bd[i];
         if (type === 'N' && !there) add(rr, cc);
-        if (type === 'K' && !there && Math.max(Math.abs(rr - r), Math.abs(cc - c)) === 2) add(rr, cc);
+        // Pawns can't stand on the first or last row.
+        if (type === 'K' && !there && rr > 0 && rr < 7 && deadPawns(color) && Math.max(Math.abs(rr - r), Math.abs(cc - c)) === 1) add(rr, cc);
         // No swapping a pawn onto the first or last row, where pawns can't stand.
         if (type === 'B' && there && there.color === color && there.type !== 'B' && !there.frozen &&
             !(there.type === 'P' && (r === 0 || r === 7))) add(rr, cc);
@@ -957,7 +958,20 @@
   const BARRAGE_WAKES_AT = 5;   // pieces dead in the whole game, from either side
   const FROZEN_ROUNDS = 2;
 
-  function deadCount(bd) { return 32 - bd.filter(Boolean).length; }
+  // Pieces that have died so far. A pawn brought back by a king still counts.
+  function deadCount(bd) {
+    const revived = tricksLeft ? ['w', 'b'].filter((color) => tricksLeft[color].K === 0).length : 0;
+    return 32 - bd.filter(Boolean).length + revived;
+  }
+
+  function deadPawns(color) {
+    return (color === 'w' ? capturedByBlack : capturedByWhite).filter((type) => type === 'P').length;
+  }
+
+  // Some tricks only wake up once enough pieces have died.
+  function isAwake(bd, color, type) {
+    return type === 'Q' ? deadCount(bd) >= BARRAGE_WAKES_AT : type === 'K' ? deadPawns(color) > 0 : true;
+  }
 
   // The queen's three red packets, side by side: where each one starts and
   // the square where it ends, which is the first piece it meets or the edge.
@@ -1037,6 +1051,10 @@
     if (to.trick === 'R') {
       next[idx(to.r, to.c)] = null;
       return { next, allCaptured: [captured] };
+    }
+    if (to.trick === 'K') {
+      next[idx(to.r, to.c)] = { color: piece.color, type: 'P' };
+      return { next, allCaptured: [] };
     }
     if (to.trick === 'B') {
       next[idx(to.r, to.c)] = piece;
@@ -1153,6 +1171,8 @@
   // the same square colour. (Two knights stay playable: that mate can't
   // be forced, but it can happen.)
   function isInsufficientMaterial(bd) {
+    // Not over while a king can still bring back a pawn.
+    if (tricksLeft && ['w', 'b'].some((color) => tricksLeft[color].K && deadPawns(color))) return false;
     const extras = [];
     bd.forEach((p, i) => {
       if (p && p.type !== 'K') extras.push({ type: p.type, shade: (Math.floor(i / 8) + i % 8) % 2 });
@@ -1240,7 +1260,7 @@
           span.classList.toggle('enlarged', !!isSelected);
           if (piece.frozen) drawFrozen(span, piece.frozen);
           if (tricksLeft && piece.type in tricksLeft[piece.color]) {   // a bot's pieces have none
-            const ready = tricksLeft[piece.color][piece.type] && (piece.type !== 'Q' || deadCount(board) >= BARRAGE_WAKES_AT);
+            const ready = tricksLeft[piece.color][piece.type] && isAwake(board, piece.color, piece.type);
             span.appendChild(sprite(CHESS_SETS[chessSet].tricks[piece.type].sprite, 'badge' + (ready ? '' : ' used')));
           }
           sq.appendChild(span);
@@ -1285,6 +1305,7 @@
     if (frozen) trickTextEl.textContent = `🧊 A red packet hit this piece. It can't move for ${frozen === 1 ? 'this turn' : `${frozen} turns`}.`;
     else if (!left) trickTextEl.textContent = title + (t.uses ? 'all used up' : 'already used this game');
     else if (type === 'Q' && dead < BARRAGE_WAKES_AT) trickTextEl.textContent = `${title}asleep until ${BARRAGE_WAKES_AT} pieces have died (${dead} so far)`;
+    else if (!isAwake(board, turn, type)) trickTextEl.textContent = title + 'asleep until one of your pawns has died';
     else if (trickMode) trickTextEl.textContent = title + (type === 'P' ? 'click the pawn to light it' : type === 'Q' ? 'click an arrow to choose the direction' : 'click a purple square');
     else if (!legalTricksFor(board, ...selected).length) trickTextEl.textContent = `${title}${t.text} (not possible right now)`;
     else trickTextEl.textContent = title + t.text;
@@ -1519,12 +1540,13 @@
     animating = true;
     if (chosen.trick) {
       trickBtn.hidden = true;
-      if ('PBRQ'.includes(chosen.trick)) {   // the others move like ordinary pieces
-        await animateTrick({ r: fromRC[0], c: fromRC[1] }, chosen);
-        animating = false;
-        makeMove(fromRC, chosen);
-        return;
-      }
+      // Clear the stage: no purple squares or highlight during the show.
+      boardEl.querySelectorAll('.trick-mark').forEach((el) => el.remove());
+      boardEl.children[idx(fromRC[0], fromRC[1])].classList.remove('selected');
+      await animateTrick({ r: fromRC[0], c: fromRC[1] }, chosen);
+      animating = false;
+      makeMove(fromRC, chosen);
+      return;
     }
     const piece = board[idx(fromRC[0], fromRC[1])];
     // Must be read BEFORE anything moves -- capturedSquareFor looks at
@@ -1575,6 +1597,125 @@
     makeMove(fromRC, chosen);
   }
 
+  // Hides the piece at `from` and returns an empty drawing over its square, on
+  // a 100x100 grid (so the next square starts at 100). It goes away when the
+  // board is next drawn.
+  function trickArt(from) {
+    const origin = boardOrigin();
+    const square = boardEl.children[idx(from.r, from.c)];
+    const rect = square.getBoundingClientRect();
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 100 100');
+    svg.setAttribute('class', 'trick-art piece ' + (board[idx(from.r, from.c)].color === 'w' ? 'white-piece' : 'black-piece'));
+    Object.assign(svg.style, {
+      left: rect.left - origin.x + 'px', top: rect.top - origin.y + 'px', width: rect.width + 'px', height: rect.height + 'px',
+    });
+    square.querySelector('.piece').style.visibility = 'hidden';
+    boardEl.appendChild(svg);
+    return svg;
+  }
+
+  // Calls draw(ms) on every frame until `duration` is reached.
+  function playFrames(duration, draw) {
+    return new Promise((resolve) => {
+      let start = null;
+      const frame = (now) => {
+        if (start === null) start = now;
+        const ms = Math.min(now - start, duration);
+        draw(ms);
+        if (ms < duration) requestAnimationFrame(frame); else resolve();
+      };
+      requestAnimationFrame(frame);
+    });
+  }
+
+  // How far `ms` is between two moments, from 0 to 1, starting and stopping gently.
+  function between(ms, from, to) {
+    const x = Math.max(0, Math.min(1, (ms - from) / (to - from)));
+    return x * x * (3 - 2 * x);
+  }
+
+  // Lantern flight: a glowing lantern sinks down to the knight, lifts it off,
+  // sways across the board, sets it down and floats away.
+  async function flyLantern(from, to) {
+    const svg = trickArt(from);
+    const dx = (to.c - from.c) * 100, dy = (to.r - from.r) * 100;
+    svg.innerHTML = `<ellipse class="shadow" rx="30" ry="9" fill="#000"/>
+      <g class="embers">${'<circle r="4" fill="#ffd23f"/>'.repeat(9)}</g>
+      <g class="ride"><g class="lantern"><circle class="glow" cx="50" cy="-52" r="78" fill="#ffb43a"/>
+        <path d="M50 -4L32 30M50 -4L64 26" stroke="#8a5a0b" stroke-width="3.5" stroke-linecap="round" class="strings"/>
+        <use href="#trick-lantern" x="-5" y="-112" width="110" height="110"/></g>
+        <g class="rider"><use href="#piece-N" x="5" y="5" width="90" height="90"/></g></g>`;
+    const [shadow, ride, lantern, glow, strings, rider] = ['.shadow', '.ride', '.lantern', '.glow', '.strings', '.rider'].map((s) => svg.querySelector(s));
+    const embers = [...svg.querySelectorAll('.embers circle')];
+    const ARRIVE = 420, FLY = 850 + 90 * Math.hypot(dx, dy) / 100, LAND = ARRIVE + FLY, LEAVE = 420;
+    const place = (ms) => {
+      const go = between(ms, ARRIVE + 120, LAND - 120);
+      const lift = 45 * between(ms, ARRIVE, ARRIVE + 260) * (1 - between(ms, LAND - 260, LAND));
+      return { x: dx * go, y: dy * go, lift };
+    };
+    await playFrames(LAND + LEAVE, (ms) => {
+      const { x, y, lift } = place(ms);
+      const sway = Math.sin((ms - ARRIVE) / 170) * 9 * Math.min(1, lift / 30);
+      const arriving = 1 - between(ms, 0, ARRIVE), leaving = between(ms, LAND, LAND + LEAVE);
+      ride.setAttribute('transform', `translate(${x} ${y - lift}) rotate(${sway} 50 -110)`);
+      // It comes from above and leaves the same way, without the knight.
+      lantern.setAttribute('transform', `translate(${20 * leaving} ${-130 * arriving - 170 * leaving})`);
+      lantern.setAttribute('opacity', Math.min(1 - arriving, 1 - leaving));
+      strings.setAttribute('opacity', ms > ARRIVE - 60 && ms < LAND ? 1 : 0);
+      glow.setAttribute('opacity', 0.3 + 0.1 * Math.sin(ms / 90));
+      const squash = Math.sin(Math.PI * between(ms, LAND, LAND + 200)) * 0.14;
+      rider.setAttribute('transform', `translate(50 95) scale(${1 + squash} ${1 - squash}) translate(-50 -95)`);
+      shadow.setAttribute('transform', `translate(${50 + x} ${92 + y}) scale(${1 - lift / 110})`);
+      shadow.setAttribute('opacity', 0.28 * Math.min(1, lift / 12));
+      embers.forEach((el, i) => {
+        const age = (ms / 700 + i / embers.length) % 1, born = ms - age * 700, p = place(born);
+        el.setAttribute('transform', `translate(${50 + p.x + 24 * Math.sin(i * 2.4 + age * 4)} ${p.y - p.lift - 10 + 55 * age}) scale(${1 - age})`);
+        el.setAttribute('opacity', born > ARRIVE && born < LAND - 100 ? 1 : 0);
+      });
+    });
+  }
+
+  // God of Fortune: the hat lands on the king, he throws gold into the air,
+  // and the pawn climbs out of the pile where it comes down.
+  async function throwFortune(from, to) {
+    const svg = trickArt(from);
+    const dx = (to.c - from.c) * 100, dy = (to.r - from.r) * 100;
+    const rays = Array.from({ length: 12 }, (_, i) => `<path d="M0 0L-13 -105L13 -105Z" transform="rotate(${i * 30})"/>`).join('');
+    svg.innerHTML = `<g class="rays" fill="#ffd23f">${rays}</g>
+      <g class="king"><use href="#piece-K" x="0" y="0" width="100" height="100"/><g class="hat"><use href="#fortune-hat" x="0" y="-14" width="100" height="100"/></g></g>
+      <g class="burst" fill="#ffd23f">${rays}</g><g class="pawn"><use href="#piece-P-coin" x="10" y="10" width="80" height="80"/></g>
+      ${Array.from({ length: 22 }, (_, i) => `<use class="gold" href="#${i % 4 ? 'coin' : 'trick-ingot'}" x="-13" y="-13" width="26" height="26"/>`).join('')}`;
+    const [halo, king, hat, burst, pawn] = ['.rays', '.king', '.hat', '.burst', '.pawn'].map((s) => svg.querySelector(s));
+    const gold = [...svg.querySelectorAll('.gold')];
+    const THROW = 480, FLIGHT = 620, GAP = 24, RISE = THROW + FLIGHT + gold.length * GAP - 180, END = RISE + 620;
+    await playFrames(END, (ms) => {
+      const out = between(ms, END - 220, END);
+      halo.setAttribute('transform', `translate(50 45) rotate(${ms / 14}) scale(${between(ms, 80, 420)})`);
+      halo.setAttribute('opacity', 0.55 * (1 - out));
+      // The hat drops from above and bounces once; the king hops as he throws.
+      const fall = Math.min(1, ms / 260), bounce = ms > 260 ? 16 * Math.abs(Math.sin((ms - 260) / 62)) * Math.exp(-(ms - 260) / 90) : 0;
+      hat.setAttribute('transform', `translate(0 ${-150 * (1 - fall * fall) - bounce - 60 * out})`);
+      hat.setAttribute('opacity', Math.min(1, ms / 120) * (1 - out));
+      const throwing = ms > THROW && ms < RISE ? Math.abs(Math.sin((ms - THROW) / 85)) : 0;
+      king.setAttribute('transform', `translate(50 ${95 - 9 * throwing}) scale(${1.08 - 0.05 * throwing} ${1.08 + 0.05 * throwing}) translate(-50 -95)`);
+      gold.forEach((el, i) => {
+        const t = (ms - THROW - i * GAP) / FLIGHT, spread = Math.sin(i * 2.4), k = Math.max(0, Math.min(1, t));
+        const x = 50 + (dx + spread * 30) * k, ground = 40 + (dy + 40 + 12 * Math.cos(i * 1.7)) * k;
+        const height = (130 + 45 * Math.cos(i * 1.3)) * 4 * k * (1 - k);
+        // Once down it lies in the pile, then flies apart as the pawn comes up.
+        const gone = between(ms, RISE + 40, RISE + 420);
+        const spin = t < 1 ? Math.cos(ms / 60 + i) : 1;
+        el.setAttribute('transform', `translate(${x + spread * 55 * gone} ${ground - height - 30 * Math.sin(Math.PI * gone)}) scale(${(Math.abs(spin) < 0.15 ? 0.15 : spin)} 1)`);
+        el.setAttribute('opacity', t <= 0 ? 0 : 1 - gone);
+      });
+      const up = between(ms, RISE, RISE + 300), pop = up + 0.22 * Math.sin(Math.PI * between(ms, RISE + 120, RISE + 460));
+      pawn.setAttribute('transform', `translate(${50 + dx} ${90 + dy}) scale(${Math.min(1, pop)} ${pop}) translate(-50 -90)`);
+      burst.setAttribute('transform', `translate(${50 + dx} ${50 + dy}) rotate(${-ms / 12}) scale(${0.3 + 0.7 * up})`);
+      burst.setAttribute('opacity', 0.7 * up * (1 - between(ms, RISE + 250, END)));
+    });
+  }
+
   // The rope's direction, in degrees, `s` along it (0 at the pawn, 1 at the
   // end) after `ms`. It starts coiled up behind the pawn. Each bit uncurls
   // a little later than the bit before it and swings too far before it
@@ -1593,25 +1734,13 @@
   // then the fire races along it until it reaches the pawn. Drawn on a
   // 100x100 grid over the pawn's square. Returns the drawing, still showing.
   async function burnFuse(from) {
-    const origin = boardOrigin();
-    const square = boardEl.children[idx(from.r, from.c)];
-    const rect = square.getBoundingClientRect();
-    const piece = board[idx(from.r, from.c)];
+    const svg = trickArt(from);
     const side = from.c < 4 ? 1 : -1;   // swing towards the middle, so it never leaves the screen
-    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    svg.setAttribute('viewBox', '0 0 100 100');
-    svg.setAttribute('class', 'fuse piece ' + (piece.color === 'w' ? 'white-piece' : 'black-piece'));
-    Object.assign(svg.style, {
-      left: rect.left - origin.x + 'px', top: rect.top - origin.y + 'px', width: rect.width + 'px', height: rect.height + 'px',
-    });
     // The rope is a row of slanted, overlapping strands, like real twisted rope.
     const strand = '<g class="strand"><ellipse rx="12" ry="6.6" fill="#d8a765" stroke="#5a3818" stroke-width="2.6"/><path d="M-7 -1.6Q0 -4.4 6 -2.4" fill="none" stroke="#f6dcae" stroke-width="2.2" stroke-linecap="round"/></g>';
     svg.innerHTML = `<g transform="translate(50 0) scale(${side} 1) translate(-50 0)">${strand.repeat(ROPE_STRANDS)}
         <g class="fire"><use href="#flame" x="-24" y="-40" width="48" height="48"/>${'<circle class="spark" r="3" fill="#ffd23f"/>'.repeat(5)}</g></g>
       <g class="pawn" style="transform-origin: 50px 60px"><use href="#piece-P-coin"/></g>`;
-    square.querySelector('.piece').style.visibility = 'hidden';
-    boardEl.appendChild(svg);
-
     const strands = [...svg.querySelectorAll('.strand')], sparks = [...svg.querySelectorAll('.spark')];
     const fire = svg.querySelector('.fire'), pawn = svg.querySelector('.pawn');
     const SWING = 760, BURN = 480;
@@ -1638,16 +1767,7 @@
         el.setAttribute('transform', `translate(${Math.cos(a) * 34 * age} ${Math.sin(a) * 26 * age - 10}) scale(${1 - age})`);
       });
     };
-    await new Promise((resolve) => {
-      let start = null;
-      const frame = (now) => {
-        if (start === null) start = now;
-        const ms = Math.min(now - start, SWING + BURN);
-        drawRope(ms);
-        if (ms < SWING + BURN) requestAnimationFrame(frame); else resolve();
-      };
-      requestAnimationFrame(frame);
-    });
+    await playFrames(SWING + BURN, drawRope);
 
     // Lit: the pawn flares up and shakes for a moment.
     strands.forEach((el) => el.remove());
@@ -1690,6 +1810,10 @@
       const fuse = await burnFuse(from);
       fuse.remove();
       await explode([from, ...blastVictims(board, from.r, from.c)]);
+    } else if (to.trick === 'N') {
+      await flyLantern(from, to);
+    } else if (to.trick === 'K') {
+      await throwFortune(from, to);
     } else if (to.trick === 'R') {
       (await shoot('trick-firework', from, to)).remove();
       await explode([to]);
