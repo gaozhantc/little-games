@@ -614,49 +614,54 @@
     el.appendChild(special === 'queen-crown' ? queenSprite() : sprite(special || 'piece-' + type));
   }
 
-  // A bank note that moves like cloth: a chain of joints that keep their speed,
-  // fall, get blown about and stay a fixed distance apart, with a rippling sheet
-  // drawn along it. The first joint is held at (x, y); `angle` is the way the
-  // note would point if nothing moved it, and `stiff` how hard it tries to.
+  // A bank note that moves like cloth: a strip of hinged pieces hanging from
+  // (x, y). `pose` is the angle each piece has at rest. Moving the note drags
+  // the pieces back through the air, neighbours pull each other along, and
+  // then they swing back like pendulums until they are still.
   const NOTE_JOINTS = 7;
-  function clothNote(parent, length = 29, width = 15) {
+  function clothNote(parent, length = 26, width = 14) {
     const el = document.createElementNS('http://www.w3.org/2000/svg', 'g');
     el.setAttribute('class', 'note');
     el.innerHTML = '<path class="sheet" fill="#46c46b" stroke="var(--piece-line, #2b2420)" stroke-width="3" stroke-linejoin="round"/><path class="fold" fill="#0b5c2b" opacity="0.35"/><circle fill="#fff3b0"/>';
     parent.appendChild(el);
     const [sheet, fold, seal] = el.children;
     const phase = Math.random() * 6;
-    let joints = null, time = 0;
-    const step = (x, y, angle, ms, { stiff = 0.09, wind = 0.16, gravity = 0.1, scale = 1 } = {}) => {
-      const gap = length * scale / (NOTE_JOINTS - 1), ux = Math.cos(angle), uy = Math.sin(angle);
-      if (!joints) joints = Array.from({ length: NOTE_JOINTS }, (_, i) => ({ x: x + ux * gap * i, y: y + uy * gap * i, ox: x + ux * gap * i, oy: y + uy * gap * i }));
+    let joints = null, time = 0, flutter = 0;   // flutter: 0 hanging still, 1 flying about
+    let held = null, moved = [0, 0];            // where it is held, and how far its drawing has moved
+    const lean = Array(NOTE_JOINTS).fill(0), speed = Array(NOTE_JOINTS).fill(0);   // each piece's angle away from its pose
+    const step = (x, y, pose, ms, { wind = 0, scale = 1 } = {}) => {
       const rounds = Math.max(1, Math.min(4, Math.round(ms / 16)));
-      const [hx, hy] = [joints[0].x, joints[0].y];
-      for (let round = 1; round <= rounds; round++) {
+      let [vx, vy] = held ? [(x - held[0] + moved[0]) / rounds / scale, (y - held[1] + moved[1]) / rounds / scale] : [0, 0];
+      const fast = Math.hypot(vx, vy);
+      if (fast > 9) { vx *= 9 / fast; vy *= 9 / fast; }
+      held = [x, y];
+      moved = [0, 0];
+      for (let round = 0; round < rounds; round++) {
         time += ms / rounds;
-        joints.forEach((p, i) => {
-          if (!i) return;
-          const gust = wind * scale * (Math.sin(time / 230 + phase + i * 0.7) + 0.6 * Math.sin(time / 97 + phase * 2 - i));
-          const vx = (p.x - p.ox) * 0.92, vy = (p.y - p.oy) * 0.92, hold = stiff * (1 - i / (NOTE_JOINTS + 1));
-          p.ox = p.x; p.oy = p.y;
-          p.x += vx - uy * gust + (x + ux * gap * i - p.x) * hold;
-          p.y += vy + ux * gust + gravity * scale + (y + uy * gap * i - p.y) * hold;
-        });
-        joints[0].x = hx + (x - hx) * round / rounds; joints[0].y = hy + (y - hy) * round / rounds;
-        for (let pass = 0; pass < 5; pass++) {
-          for (let i = 1; i < NOTE_JOINTS; i++) {
-            const a = joints[i - 1], b = joints[i], dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1, k = (d - gap) / d;
-            if (i === 1) { b.x -= dx * k; b.y -= dy * k; }
-            else { a.x += dx * k / 2; a.y += dy * k / 2; b.x -= dx * k / 2; b.y -= dy * k / 2; }
-          }
+        const before = lean.slice();
+        for (let i = 1; i < NOTE_JOINTS; i++) {
+          const angle = pose(i) + before[i];
+          const drag = 0.011 * (vx * Math.sin(angle) - vy * Math.cos(angle));   // turns it to trail behind
+          const pull = 0.14 * ((i > 1 ? before[i - 1] : before[i]) + (i < NOTE_JOINTS - 1 ? before[i + 1] : before[i]) - 2 * before[i]);
+          const gust = wind * (Math.sin(time / 230 + phase + i * 0.5) + 0.6 * Math.sin(time / 97 + phase * 2 - i * 0.5));
+          speed[i] = (speed[i] + drag + pull + gust - 0.02 * before[i]) * 0.93;
+          lean[i] = Math.max(-3, Math.min(3, before[i] + speed[i]));
         }
+        const swing = Math.max(...speed.map(Math.abs), ...lean.map((a) => Math.abs(a) / 12));
+        flutter += (Math.min(1, swing * 6) - flutter) * 0.15;
+      }
+      const gap = length * scale / (NOTE_JOINTS - 1);
+      joints = [{ x, y }];
+      for (let i = 1; i < NOTE_JOINTS; i++) {
+        const angle = pose(i) + lean[i], from = joints[i - 1];
+        joints.push({ x: from.x + Math.cos(angle) * gap, y: from.y + Math.sin(angle) * gap });
       }
     };
     const draw = (scale = 1) => {
       const ripple = (i) => Math.sin(time / 170 + phase - i * 1.1);
       const sides = joints.map((p, i) => {
         const a = joints[Math.max(0, i - 1)], b = joints[Math.min(NOTE_JOINTS - 1, i + 1)], d = Math.hypot(b.x - a.x, b.y - a.y) || 1;
-        const half = width * scale / 2 * (1 - 0.13 * (1 + ripple(i)) * Math.min(1, i / 2)), nx = -(b.y - a.y) / d * half, ny = (b.x - a.x) / d * half;
+        const half = width * scale / 2 * (1 - 0.13 * flutter * (1 + ripple(i)) * Math.min(1, i / 2)), nx = -(b.y - a.y) / d * half, ny = (b.x - a.x) / d * half;
         return [[p.x + nx, p.y + ny], [p.x - nx, p.y - ny]];
       });
       const at = ([px, py]) => px.toFixed(1) + ' ' + py.toFixed(1);
@@ -664,17 +669,25 @@
       const curve = (pts) => pts.slice(1, -1).map((p, i) => `Q${at(p)} ${at([(p[0] + pts[i + 2][0]) / 2, (p[1] + pts[i + 2][1]) / 2])}`).join('') + 'L' + at(pts[pts.length - 1]);
       const left = sides.map((s) => s[0]), right = sides.map((s) => s[1]).reverse();
       sheet.setAttribute('d', `M${at(left[0])}${curve(left)}L${at(right[0])}${curve(right)}Z`);
-      fold.setAttribute('d', sides.slice(1).map((s, i) => (ripple(i) > 0.35 ? `M${at(sides[i][0])}L${at(s[0])}L${at(s[1])}L${at(sides[i][1])}Z` : '')).join(''));
+      fold.setAttribute('d', sides.slice(1).map((s, i) => (flutter > 0.25 && ripple(i) > 0.35 ? `M${at(sides[i][0])}L${at(s[0])}L${at(s[1])}L${at(sides[i][1])}Z` : '')).join(''));
       const middle = joints[(NOTE_JOINTS - 1) / 2];
       seal.setAttribute('cx', middle.x); seal.setAttribute('cy', middle.y); seal.setAttribute('r', width * scale * 0.24);
     };
-    // Keeps the note where it is in the world when its drawing has moved.
-    const shift = (dx, dy) => joints && joints.forEach((p) => { p.x -= dx; p.y -= dy; p.ox -= dx; p.oy -= dy; });
-    return { el, step, draw, shift };
+    const shift = (dx, dy) => { moved = [moved[0] + dx, moved[1] + dy]; };   // its whole drawing has moved
+    const isStill = () => flutter < 0.015;
+    const state = () => ({ time, flutter, lean, speed });
+    const takeOver = (old) => {   // carry on where another note was
+      const was = old.state();
+      ({ time, flutter } = was);
+      was.lean.forEach((a, i) => { lean[i] = a; speed[i] = was.speed[i]; });
+    };
+    return { el, step, draw, shift, isStill, state, takeOver };
   }
 
-  // Where the queen's five notes are held, on her 100x100 drawing: x, y, and the way they point.
-  const NOTE_HOLDS = [[18, 40, -40], [34, 32, -17], [50, 27, 0], [66, 32, 17], [82, 40, 40]].map(([x, y, turn]) => [x, y, (turn - 90) * Math.PI / 180]);
+  // Where the queen's five notes are held, on her 100x100 drawing: x, y, and
+  // how they hang. Each flops over the tip of the crown, outwards, and falls straight down.
+  const NOTE_HOLDS = [[18, 37, -1], [34, 29, -0.7], [50, 24, 0], [66, 29, 0.7], [82, 37, 1]]
+    .map(([x, y, side]) => [x, y, (i) => Math.PI / 2 - side * [0, 1.5, 0.9, 0.35, 0.1, 0, 0][i]]);
   const wavingQueens = new Set();   // {svg, notes, seen} for every queen on screen
   let lastWave = null;
 
@@ -682,11 +695,9 @@
     const svg = sprite('queen-crown');
     svg.setAttribute('viewBox', '0 0 100 100');
     svg.style.overflow = 'visible';
-    const behind = document.createElementNS('http://www.w3.org/2000/svg', 'g');
-    svg.prepend(behind);
     const notes = NOTE_HOLDS.map((hold) => {
-      const note = clothNote(behind);
-      for (let i = 0; i < 20; i++) note.step(...hold, 16);   // already waving when it appears
+      const note = clothNote(svg);
+      note.step(...hold, 16);
       note.draw();
       return note;
     });
@@ -697,21 +708,35 @@
     return svg;
   }
 
-  // Runs while a queen with notes is on screen. When she moves, her notes drag behind.
+  // Runs while a queen with notes is on screen. Her notes hang still until she
+  // moves; then they drag behind her, and swing until they come to rest.
   function waveNotes(now) {
     const ms = Math.min(50, lastWave === null ? 16 : now - lastWave);
     lastWave = now;
     const home = boardEl.getBoundingClientRect();
+    // The board is redrawn after every move, so a queen that was still swinging
+    // is now a new drawing in the same place.
+    const gone = [...wavingQueens].filter((queen) => !queen.svg.isConnected);
+    for (const queen of gone) wavingQueens.delete(queen);
     for (const queen of wavingQueens) {
-      if (!queen.svg.isConnected) { wavingQueens.delete(queen); continue; }
       const rect = queen.svg.getBoundingClientRect(), unit = 100 / (rect.width || 100);
-      const place = [rect.left - home.left, rect.top - home.top];
+      const place = [rect.left + rect.width / 2 - home.left, rect.top + rect.height / 2 - home.top];   // the middle, so growing isn't moving
       if (queen.seen) {
         const [dx, dy] = [0, 1].map((k) => Math.max(-60, Math.min(60, (place[k] - queen.seen[k]) * unit)));
-        for (const note of queen.notes) note.shift(dx, dy);
+        if (Math.hypot(dx, dy) > 0.5) queen.isSwinging = true;
+        for (const note of queen.isSwinging ? queen.notes : []) note.shift(dx, dy);
+      }
+      else {
+        const old = gone.find((q) => q.isSwinging && q.seen && Math.hypot(q.seen[0] - place[0], q.seen[1] - place[1]) * unit < 40);
+        if (old) {
+          queen.isSwinging = true;
+          queen.notes.forEach((note, i) => note.takeOver(old.notes[i]));
+        }
       }
       queen.seen = place;
+      if (!queen.isSwinging) continue;
       queen.notes.forEach((note, i) => { note.step(...NOTE_HOLDS[i], ms); note.draw(); });
+      if (queen.notes.every((note) => note.isStill())) queen.isSwinging = false;
     }
     if (wavingQueens.size) requestAnimationFrame(waveNotes);
   }
@@ -2094,7 +2119,7 @@
       ${packets.map(() => `<g class="hit"><circle class="flash" fill="#fff"/><circle class="ring" fill="none" stroke="#ffd23f"/>
         ${'<use class="coin" href="#coin" x="-13" y="-13" width="26" height="26"/>'.repeat(COINS)}</g>`).join('')}`;
     const [sky, raysEl, glow, queen, front, behind] = ['.sky', '.rays', '.glow', '.queen', '.front', '.behind'].map((s) => svg.querySelector(s));
-    const notes = NOTE_HOLDS.map(() => clothNote(behind)), packetEls = [...svg.querySelectorAll('.packet')];
+    const notes = NOTE_HOLDS.map(() => clothNote(front)), packetEls = [...svg.querySelectorAll('.packet')];
     const hits = [...svg.querySelectorAll('.hit')].map((el) => ({
       flash: el.querySelector('.flash'), ring: el.querySelector('.ring'), coins: [...el.querySelectorAll('.coin')], cash: Array.from({ length: NOTES }, () => clothNote(el, 46, 24)),
     }));
@@ -2127,13 +2152,13 @@
       // The notes leave the crown, circle her in front and behind, and go back.
       const off = between(ms, 200, 760) * (1 - over);
       notes.forEach((el, i) => {
-        const [hx, hy, angle] = NOTE_HOLDS[i], a = ms / 210 + i * 2 * Math.PI / 5;
+        const [hx, hy, pose] = NOTE_HOLDS[i], a = ms / 210 + i * 2 * Math.PI / 5;
         const cx = 50 + (hx * 0.8 + 10 - 50) * size, cy = 85 + (hy * 0.8 + 10 - 85) * size;
         const x = cx + (50 + 82 * Math.cos(a) - cx) * off + qx, y = cy + (38 + 26 * Math.sin(a) - cy) * off + qy;
         const scale = 0.8 * size * (1 + 0.35 * off);
-        el.step(x, y, angle, passed, { stiff: 0.09 * (1 - 0.93 * off), wind: 0.16 + 0.2 * off, scale });
+        el.step(x, y, pose, passed, { wind: 0.006 * off, scale });
         el.draw(scale);
-        const home = off > 0.5 && Math.sin(a) > 0 ? front : behind;
+        const home = off > 0.5 && Math.sin(a) < 0 ? behind : front;
         if (el.el.parentNode !== home) home.appendChild(el.el);
       });
 
@@ -2170,7 +2195,7 @@
           const side = k - (NOTES - 1) / 2;
           bill.el.setAttribute('opacity', fade);
           if (!fade) return;
-          bill.step(ex + side * 85 * Math.sqrt(s) + 12 * Math.sin(ms / 110 + k), ey - 190 * s + 190 * s * s - 14 * Math.abs(side), side * 0.7 + 1.2 * Math.sin(ms / 160 + k * 2) - 1.57, passed, { stiff: 0.03, wind: 0.4 });
+          bill.step(ex + side * 85 * Math.sqrt(s) + 12 * Math.sin(ms / 110 + k), ey - 190 * s + 190 * s * s - 14 * Math.abs(side), () => side * 0.7 + 1.2 * Math.sin(ms / 160 + k * 2) - 1.57, passed, { wind: 0.02 });
           bill.draw();
         });
       });
