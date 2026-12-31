@@ -20,6 +20,15 @@
       <path d="M36 26H64" fill="none" stroke="#ffc933" stroke-width="4" stroke-linecap="round"/>`,
   };
 
+  // New Year's bishop: a beer mug on the usual base, with the bishop's hat in the foam.
+  const mug = {
+    glass: `<path d="M32 48H25Q18 48 18 55V58Q18 65 25 65H32" fill="none" stroke="var(--piece-line)" stroke-width="12"/><path d="M32 48H25Q18 48 18 55V58Q18 65 25 65H32" fill="none" stroke="#ffe9a8" stroke-width="4"/>
+      <rect x="31" y="38" width="38" height="36" fill="#ffb52e" stroke="var(--piece-line)" stroke-width="4.5" stroke-linejoin="round"/><path d="M43 54V68M57 54V68" stroke="#e08a12" stroke-width="3.5" stroke-linecap="round"/>
+      <g fill="#fff3c4"><circle cx="37" cy="64" r="2.2"/><circle cx="50" cy="57" r="2.4"/><circle cx="50" cy="67" r="1.8"/><circle cx="63" cy="60" r="2.2"/></g>${base}`,
+    hat: `<path d="M50 9C61 16 66 25 63 32Q61 38 55 38H45Q39 38 37 32C34 25 39 16 50 9Z" ${body}/><circle cx="50" cy="7" r="5" ${trim}/><path d="M55 18L48 27" ${detail}/>`,
+    foam: `<path d="M27 42C21 36 27 28 35 32C39 27 47 28 50 32C54 27 62 28 65 32C74 29 79 38 73 43C73 53 63 54 62 46C58 49 53 48 50 46C46 49 42 48 40 46C40 56 28 55 29 45C28 45 27 43 27 42Z" fill="#fffdf3" stroke="var(--piece-line)" stroke-width="4" stroke-linejoin="round"/>`,
+  };
+
   const drawings = {
     'piece-P': `<path d="M42 48C42 60 34 65 32 72H68C66 65 58 60 58 48Z" ${body}/><circle cx="50" cy="31" r="16" ${body}/>
       <rect x="35" y="45" width="30" height="9" rx="4.5" ${body}/><path d="M42 28Q44 23 49 22" ${detail}/>${base}`,
@@ -60,6 +69,11 @@
       <path d="M50 17C65 27 71 39 67 50Q65 58 57 58H43Q35 58 33 50C29 39 35 27 50 17Z" ${body}/>
       <circle cx="50" cy="12" r="6" ${trim}/><path d="M56 31L47 45" ${detail}/>${base}`,
 
+    'piece-B-beer': mug.glass + mug.hat + mug.foam,
+    'mug-glass': mug.glass,
+    'mug-hat': mug.hat,
+    'mug-foam': mug.foam,
+
     'piece-Q': `<path d="M17 30L32 48L33 21L45 43L50 16L55 43L67 21L68 48L83 30L71 72H29Z" ${body}/>
       <circle cx="17" cy="28" r="5.5" ${trim}/><circle cx="33" cy="18" r="5.5" ${trim}/><circle cx="50" cy="12" r="6" ${trim}/>
       <circle cx="67" cy="18" r="5.5" ${trim}/><circle cx="83" cy="28" r="5.5" ${trim}/><path d="M38 61H62" ${detail}/>${base}`,
@@ -78,9 +92,9 @@
       <path d="M50 15C84 15 94 32 94 48S84 81 50 81S6 64 6 48S16 15 50 15Z" fill="#e3262f" stroke="#7d1018" stroke-width="5"/>
       <path d="M50 16C70 24 72 72 50 80C28 72 30 24 50 16Z" fill="#ff5a3c" stroke="#ffcf4a" stroke-width="4"/><path d="M50 17V79" stroke="#ffcf4a" stroke-width="4"/>
       <rect x="31" y="9" width="38" height="11" rx="4" fill="#ffcf4a" stroke="#a86d12" stroke-width="4"/><rect x="31" y="77" width="38" height="11" rx="4" fill="#ffcf4a" stroke="#a86d12" stroke-width="4"/>`,
-    'trick-cheers': ['rotate(14 28 55)', 'translate(100 0) scale(-1 1) rotate(14 28 55)'].map((t) => `<g transform="${t}" stroke="#6b5420" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">
-      <path d="M28 62V90M16 91H40" fill="none"/><path d="M13 22H43L40 48Q37 63 28 63Q19 63 16 48Z" fill="#fffbe8"/><path d="M15 36H41L40 48Q37 63 28 63Q19 63 16 48Z" fill="#ffd23f"/></g>`).join('')
-      + '<path d="M50 4V14M36 6L40 14M64 6L60 14" stroke="#ff9d1e" stroke-width="5" stroke-linecap="round"/>',
+    'trick-beer': `<path d="M66 44H78Q90 44 90 56V64Q90 77 78 77H66" fill="none" stroke="#6b4310" stroke-width="16"/><path d="M66 44H78Q90 44 90 56V64Q90 77 78 77H66" fill="none" stroke="#ffe9a8" stroke-width="6"/>
+      <rect x="14" y="30" width="54" height="64" rx="7" fill="#ffb52e" stroke="#6b4310" stroke-width="6"/><path d="M31 52V80M50 52V80" stroke="#e08a12" stroke-width="7" stroke-linecap="round"/>
+      <path d="M12 36C2 26 12 10 25 15C32 4 48 5 53 14C66 8 80 22 71 35C69 44 60 44 57 37C49 42 41 41 37 37C36 52 20 52 21 38C17 39 14 38 12 36Z" fill="#fffdf3" stroke="#6b4310" stroke-width="5" stroke-linejoin="round"/>`,
     'trick-firework': `<path d="M50 2L60 27L82 12L75 37L99 44L77 57L90 80L65 75L58 98L45 77L22 91L28 66L2 58L24 44L10 21L36 28Z" fill="#ff7a1e" stroke="#b3261e" stroke-width="4" stroke-linejoin="round"/>
       <path d="M50 25L57 41L74 42L62 54L66 71L50 63L34 71L39 54L27 42L44 41Z" fill="#ffe45c"/>`,
     'trick-redpacket': `<rect x="19" y="5" width="62" height="90" rx="8" fill="#d9232e" stroke="#7d1018" stroke-width="5"/>
@@ -98,6 +112,7 @@
       <path d="M27 33H73V43Q50 49 27 43Z" fill="#ffc933" stroke="#7d1018" stroke-width="4" stroke-linejoin="round"/><circle cx="50" cy="20" r="7" fill="#ffdf73" stroke="#a86d12" stroke-width="3"/>`,
     flame: `<path d="M50 4C56 24 84 36 80 66C78 86 64 96 50 96C36 96 22 86 20 66C18 48 34 42 36 26C44 32 48 20 50 4Z" fill="#ff7a1e"/>
       <path d="M50 38C54 50 68 56 66 73C65 86 58 92 50 92C42 92 35 86 34 73C33 60 46 54 50 38Z" fill="#ffe45c"/>`,
+    moon: '<path d="M62 8A44 44 0 1 0 92 66A36 36 0 0 1 62 8Z" fill="#ffe9a8" stroke="#c98a10" stroke-width="5" stroke-linejoin="round"/>',
     ice: `<path d="M50 6L90 26V72L50 94L10 72V26Z" fill="#9fdcfb" stroke="#1f6fb0" stroke-width="6" stroke-linejoin="round"/>
       <path d="M50 6L90 26L50 47L10 26Z" fill="#e4f7ff" stroke="#1f6fb0" stroke-width="5" stroke-linejoin="round"/><path d="M50 47V92" stroke="#1f6fb0" stroke-width="5"/>
       <path d="M22 44V62" stroke="#fff" stroke-width="6" stroke-linecap="round"/>`,

@@ -482,7 +482,7 @@
 </head>
 <body>
 <!-- Raise the number when chess-pieces.js changes, so nobody is left with an old saved copy. -->
-<script src="../chess-pieces.js?v=8"></script>
+<script src="../chess-pieces.js?v=9"></script>
 
 <div class="page">
   <a class="back-link" href="../index.html">← Little Games</a>
@@ -632,11 +632,11 @@
     classic: { name: 'Classic', tricks: null },
     newyear: {
       name: "New Year's",
-      pieces: { P: 'piece-P-coin', N: 'piece-N-lantern', R: 'piece-R-firework' },   // drawings that replace the usual ones, except for a bot
+      pieces: { P: 'piece-P-coin', N: 'piece-N-lantern', B: 'piece-B-beer', R: 'piece-R-firework' },   // drawings that replace the usual ones, except for a bot
       tricks: {
         P: { icon: '🧨', sprite: 'trick-firecracker', piece: 'Pawn', name: 'Firecracker', uses: 4, text: 'blows itself up with every enemy piece touching it, except the king. Works 4 times per game' },
         N: { icon: '🏮', sprite: 'trick-lantern', piece: 'Knight', name: 'Lantern flight', text: 'puffs up and floats to any empty square' },
-        B: { icon: '🥂', sprite: 'trick-cheers', piece: 'Bishop', name: 'Cheers', text: 'swaps places with another of your pieces' },
+        B: { icon: '🍺', sprite: 'trick-beer', piece: 'Bishop', name: 'All nighter', text: 'stays up all night and moves twice in one turn. It can take a piece each time, but never the king' },
         R: { icon: '💥', sprite: 'trick-firework', piece: 'Rook', name: 'Firework', text: 'shoots the first enemy in a straight line without moving' },
         Q: { icon: '🧧', sprite: 'trick-redpacket', piece: 'Queen', name: 'Red packet barrage', text: 'wakes up once 5 pieces have died in the game, yours or theirs. Fires three red packets side by side in one direction. Each hits the first piece in its way, even your own: pieces worth less than 5 die, rooks and queens can\'t move for two rounds (they still guard squares), and kings are unharmed' },
         K: { icon: '💰', sprite: 'trick-ingot', piece: 'King', name: 'God of Fortune', text: 'brings one of your dead pawns back to life on an empty square next to the king (not on the first or last row)' },
@@ -769,6 +769,7 @@
   let botLevel = null;          // 'easy' | 'medium' | 'hard' | 'stockfish'
   let chessSet = 'classic';     // key into CHESS_SETS
   let tricksLeft = null;        // {w: {P: 4, N: 1, ...}, b: {...}}, or null for a set without tricks; see usesLeft()
+  let firstStop = null;         // {r, c} of an All nighter's first move, while choosing the second
   let trickMode = false;        // true while choosing where to use the selected piece's trick
   let lastTrick = null;         // sentence about the last move, if it was a trick
   let gameId = 0;               // goes up on every reset, so a bot still thinking about an old game gives up
@@ -933,15 +934,30 @@
         });
         if (hitsEnemy) add(to.r, to.c);
       }
+    } else if (type === 'B') {
+      // Two normal moves in a row, the first one to `via`.
+      const slides = (from) => BISHOP_D.flatMap(([dr, dc]) => {
+        const squares = [];
+        for (let rr = from.r + dr, cc = from.c + dc; inBounds(rr, cc); rr += dr, cc += dc) {
+          const there = bd[idx(rr, cc)], empty = !there || there === piece;   // it has left its own square
+          if (empty || (there.color !== color && there.type !== 'K')) squares.push({ r: rr, c: cc });
+          if (!empty) break;
+        }
+        return squares;
+      });
+      for (const via of slides({ r, c })) {
+        for (const to of slides(via)) {
+          // Going there and back only counts as a move if it took something.
+          if (to.r === r && to.c === c && !bd[idx(via.r, via.c)]) continue;
+          moves.push({ ...to, trick: 'B', via });
+        }
+      }
     } else {
       for (let i = 0; i < 64; i++) {
         const rr = Math.floor(i / 8), cc = i % 8, there = bd[i];
         if (type === 'N' && !there) add(rr, cc);
         // Pawns can't stand on the first or last row.
         if (type === 'K' && !there && rr > 0 && rr < 7 && deadPawns(color) && Math.max(Math.abs(rr - r), Math.abs(cc - c)) === 1) add(rr, cc);
-        // No swapping a pawn onto the first or last row, where pawns can't stand.
-        if (type === 'B' && there && there.color === color && there.type !== 'B' && !there.frozen &&
-            !(there.type === 'P' && (r === 0 || r === 7))) add(rr, cc);
       }
     }
     return moves;
@@ -999,6 +1015,26 @@
       const { frozen, ...rest } = p;
       return frozen > 1 ? { ...rest, frozen: frozen - 1 } : rest;
     });
+  }
+
+  // Where the selected piece can be sent with its trick. An All nighter is
+  // picked one move at a time: first every `via`, then where to go from there.
+  function trickChoices() {
+    const all = legalTricksFor(board, ...selected);
+    if (board[idx(...selected)].type !== 'B') return all;
+    if (firstStop) return all.filter((m) => m.via.r === firstStop.r && m.via.c === firstStop.c);
+    const stops = new Map(all.map(({ via }) => [idx(via.r, via.c), { ...via, trick: 'B', isFirst: true }]));
+    return [...stops.values()];
+  }
+
+  // The board as drawn: halfway through an All nighter the bishop is already
+  // at its first stop, though nothing is final until the second move.
+  function shownBoard() {
+    if (!firstStop) return board;
+    const next = board.slice();
+    next[idx(firstStop.r, firstStop.c)] = board[idx(...selected)];
+    next[idx(...selected)] = null;
+    return next;
   }
 
   function legalTricksFor(bd, r, c) {
@@ -1069,9 +1105,11 @@
       return { next, allCaptured: [] };
     }
     if (to.trick === 'B') {
+      next[idx(from.r, from.c)] = null;
+      const allCaptured = [to.via, to].map((q) => next[idx(q.r, q.c)]).filter(Boolean);
+      next[idx(to.via.r, to.via.c)] = null;
       next[idx(to.r, to.c)] = piece;
-      next[idx(from.r, from.c)] = captured;
-      return { next, allCaptured: [] };
+      return { next, allCaptured };
     }
 
     if (to.isEnPassant) {
@@ -1231,6 +1269,7 @@
     } = prev);
     selected = null;
     trickMode = false;
+    firstStop = null;
     legalForSelected = [];
     gameOver = false;
     confettiLayerEl.innerHTML = '';
@@ -1244,10 +1283,12 @@
   // ==========================================================================
   function render() {
     boardEl.innerHTML = '';
-    const [wkr, wkc] = findKing(board, 'w');
-    const [bkr, bkc] = findKing(board, 'b');
-    const whiteInCheck = isSquareAttacked(board, wkr, wkc, 'b');
-    const blackInCheck = isSquareAttacked(board, bkr, bkc, 'w');
+    const bd = shownBoard();
+    const picked = firstStop ? [firstStop.r, firstStop.c] : selected;
+    const [wkr, wkc] = findKing(bd, 'w');
+    const [bkr, bkc] = findKing(bd, 'b');
+    const whiteInCheck = isSquareAttacked(bd, wkr, wkc, 'b');
+    const blackInCheck = isSquareAttacked(bd, bkr, bkc, 'w');
 
     for (let r = 0; r < 8; r++) {
       for (let c = 0; c < 8; c++) {
@@ -1255,24 +1296,24 @@
         const isLight = (r + c) % 2 === 0;
         sq.className = 'sq ' + (isLight ? 'light' : 'dark');
 
-        if (lastMove && ((lastMove.from.r === r && lastMove.from.c === c) || (lastMove.to.trick !== 'Q' && lastMove.to.r === r && lastMove.to.c === c))) {
+        if (lastMove && ((lastMove.from.r === r && lastMove.from.c === c) || (lastMove.to.trick !== 'Q' && lastMove.to.r === r && lastMove.to.c === c) || (lastMove.to.via && lastMove.to.via.r === r && lastMove.to.via.c === c))) {
           sq.classList.add('last-move');
         }
-        if (selected && selected[0] === r && selected[1] === c) sq.classList.add('selected');
+        if (picked && picked[0] === r && picked[1] === c) sq.classList.add('selected');
         if ((whiteInCheck && wkr === r && wkc === c) || (blackInCheck && bkr === r && bkc === c)) {
           sq.classList.add('in-check');
         }
 
-        const piece = board[idx(r, c)];
+        const piece = bd[idx(r, c)];
         if (piece) {
           const span = document.createElement('span');
-          const isSelected = selected && selected[0] === r && selected[1] === c;
+          const isSelected = picked && picked[0] === r && picked[1] === c;
           drawPiece(span, piece);
           span.setAttribute('role', 'img');
           span.classList.toggle('enlarged', !!isSelected);
           if (piece.frozen) drawFrozen(span, piece.frozen);
           if (tricksLeft && piece.type in tricksLeft[piece.color]) {   // a bot's pieces have none
-            const ready = usesLeft(tricksLeft, piece) && isAwake(board, piece.color, piece.type);
+            const ready = usesLeft(tricksLeft, piece) && isAwake(bd, piece.color, piece.type);
             span.appendChild(sprite(CHESS_SETS[chessSet].tricks[piece.type].sprite, 'badge' + (ready ? '' : ' used')));
           }
           sq.appendChild(span);
@@ -1319,7 +1360,7 @@
     else if (!left) trickTextEl.textContent = title + (t.uses ? 'all used up' : `this ${t.piece.toLowerCase()} has already used it`);
     else if (type === 'Q' && dead < BARRAGE_WAKES_AT) trickTextEl.textContent = `${title}asleep until ${BARRAGE_WAKES_AT} pieces have died (${dead} so far)`;
     else if (!isAwake(board, turn, type)) trickTextEl.textContent = title + 'asleep until one of your pawns has died';
-    else if (trickMode) trickTextEl.textContent = title + (type === 'P' ? 'click the pawn to light it' : type === 'Q' ? 'click an arrow to choose the direction' : 'click a purple square');
+    else if (trickMode) trickTextEl.textContent = title + (type === 'P' ? 'click the pawn to light it' : type === 'Q' ? 'click an arrow to choose the direction' : type === 'B' ? (firstStop ? 'now click where it goes second' : 'click where it goes first') : 'click a purple square');
     else if (!legalTricksFor(board, ...selected).length) trickTextEl.textContent = `${title}${t.text} (not possible right now)`;
     else trickTextEl.textContent = title + t.text;
     trickBtn.hidden = !trickMode && !legalTricksFor(board, ...selected).length;
@@ -1329,7 +1370,8 @@
   function toggleTrick() {
     if (!selected || animating || gameOver) return;
     trickMode = !trickMode;
-    legalForSelected = trickMode ? legalTricksFor(board, ...selected) : legalMovesFor(board, ...selected);
+    firstStop = null;
+    legalForSelected = trickMode ? trickChoices() : legalMovesFor(board, ...selected);
     render();
   }
 
@@ -1353,7 +1395,8 @@
     if (selected) {
       const chosen = legalForSelected.find((m) => m.r === r && m.c === c);
       if (chosen) {
-        animateAndMove(selected, chosen);
+        if (chosen.isFirst) takeFirstMove(chosen);
+        else animateAndMove(selected, chosen);
         return;
       }
 
@@ -1371,6 +1414,7 @@
     }
 
     trickMode = false;
+    firstStop = null;
     const piece = board[idx(r, c)];
     if (piece && piece.color === turn) {
       selected = [r, c];
@@ -1555,7 +1599,7 @@
       trickBtn.hidden = true;
       // Clear the stage: no purple squares or highlight during the show.
       boardEl.querySelectorAll('.trick-mark').forEach((el) => el.remove());
-      boardEl.children[idx(fromRC[0], fromRC[1])].classList.remove('selected');
+      boardEl.querySelector('.sq.selected').classList.remove('selected');
       await animateTrick({ r: fromRC[0], c: fromRC[1] }, chosen);
       animating = false;
       makeMove(fromRC, chosen);
@@ -1619,7 +1663,7 @@
     const rect = square.getBoundingClientRect();
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     svg.setAttribute('viewBox', '0 0 100 100');
-    svg.setAttribute('class', 'trick-art piece ' + (board[idx(from.r, from.c)].color === 'w' ? 'white-piece' : 'black-piece'));
+    svg.setAttribute('class', 'trick-art piece ' + (shownBoard()[idx(from.r, from.c)].color === 'w' ? 'white-piece' : 'black-piece'));
     Object.assign(svg.style, {
       left: rect.left - origin.x + 'px', top: rect.top - origin.y + 'px', width: rect.width + 'px', height: rect.height + 'px',
     });
@@ -1770,6 +1814,76 @@
           ray.setAttribute('d', `M${Math.cos(a) * r * tail} ${Math.sin(a) * r * tail + drop * 0.6}L${Math.cos(a) * r * reach} ${Math.sin(a) * r * reach + drop}`);
         });
       });
+    });
+  }
+
+  // The first half of an All nighter: the bishop goes to its first stop, and
+  // the player then picks the second move, or cancels.
+  async function takeFirstMove(stop) {
+    animating = true;
+    boardEl.querySelectorAll('.trick-mark').forEach((el) => el.remove());
+    boardEl.querySelector('.sq.selected').classList.remove('selected');
+    trickBtn.hidden = true;
+    await staggerOver({ r: selected[0], c: selected[1] }, stop, false);
+    animating = false;
+    firstStop = { r: stop.r, c: stop.c };
+    legalForSelected = trickChoices();
+    render();
+  }
+
+  // All nighter: night falls around the beer mug, it fizzes up and staggers
+  // over to the next square. After the second move the sun comes up.
+  async function staggerOver(from, to, isLast) {
+    const victim = shownBoard()[idx(to.r, to.c)];
+    const svg = trickArt(from);
+    const dx = (to.c - from.c) * 100, dy = (to.r - from.r) * 100, dist = Math.hypot(dx, dy);
+    const stars = [[-62, 20, 5], [-38, -42, 7], [70, -48, 5], [88, 14, 7], [10, -72, 4]];
+    svg.innerHTML = `<defs><radialGradient id="late"><stop offset="0.35" stop-color="#14123a" stop-opacity="0.8"/><stop offset="1" stop-color="#14123a" stop-opacity="0"/></radialGradient></defs>
+      <g class="around"><circle class="sky" cx="50" cy="40" r="150" fill="url(#late)"/>
+        <g class="stars" fill="#fff6cf">${stars.map(([x, y, s]) => `<path d="M0 -${s}L${s * 0.3} -${s * 0.3}L${s} 0L${s * 0.3} ${s * 0.3}L0 ${s}L-${s * 0.3} ${s * 0.3}L-${s} 0L-${s * 0.3} -${s * 0.3}Z" transform="translate(${x + 50} ${y + 50})"/>`).join('')}</g>
+        <g class="moon"><use href="#moon" x="78" y="-42" width="44" height="44"/></g>
+        <g class="sun"><g class="rays" fill="#ff9d1e">${Array.from({ length: 12 }, (_, i) => `<path d="M-7 -60L0 -84L7 -60Z" transform="rotate(${i * 30})"/>`).join('')}</g><circle r="54" fill="#ffd23f" stroke="#ff9d1e" stroke-width="4"/></g></g>
+      ${'<circle class="bubble" r="6" fill="#fffdf3" stroke="#e0a93a" stroke-width="1.5"/>'.repeat(16)}
+      <g class="mug"><g transform="translate(10 10) scale(0.8)"><use href="#mug-glass" width="100" height="100"/><g class="hat"><use href="#mug-hat" width="100" height="100"/></g><g class="foam"><use href="#mug-foam" width="100" height="100"/></g></g></g>`;
+    const [around, sky, starsEl, moon, sun, rays, mug, hat, foam] = ['.around', '.sky', '.stars', '.moon', '.sun', '.rays', '.mug', '.hat', '.foam'].map((s) => svg.querySelector(s));
+    const bubbles = [...svg.querySelectorAll('.bubble')];
+    const FIZZ = isLast ? 320 : 560, DASH = 480 + 0.7 * dist, HIT = FIZZ + DASH, END = HIT + (isLast ? 800 : victim ? 520 : 180);
+    // It weaves from side to side on the way, but starts and ends on the line.
+    const place = (ms) => {
+      const go = between(ms, FIZZ, HIT), weave = 24 * Math.sin(go * Math.PI * 4) * Math.sin(go * Math.PI);
+      return [dx * go - (dy / dist) * weave, dy * go + (dx / dist) * weave];
+    };
+    let hit = false;
+    await playFrames(END, (ms) => {
+      const [x, y] = place(ms), onTheWay = Math.sin(Math.PI * between(ms, FIZZ - 80, HIT + 80));
+      const dawn = isLast ? between(ms, HIT + 40, HIT + 380) : 0, over = between(ms, END - 180, END);
+      const night = between(ms, 0, 260) * (1 - dawn) * (1 - over);
+      around.setAttribute('transform', `translate(${x} ${y})`);
+      for (const el of [sky, starsEl, moon]) el.setAttribute('opacity', night);
+      starsEl.setAttribute('transform', `translate(50 50) scale(${1 + 0.06 * Math.sin(ms / 90)}) translate(-50 -50)`);
+      moon.setAttribute('transform', `translate(0 ${40 * (1 - between(ms, 0, 320)) + 70 * dawn})`);
+      sun.setAttribute('transform', `translate(50 ${95 - 45 * dawn}) scale(${0.4 + 0.6 * dawn})`);
+      sun.setAttribute('opacity', dawn * (1 - over));
+      rays.setAttribute('transform', `rotate(${ms / 14})`);
+
+      const settle = ms > HIT ? 0.16 * Math.exp(-(ms - HIT) / 110) * Math.cos((ms - HIT) / 45) : 0;
+      const shake = ms < FIZZ ? 5 * between(ms, 80, FIZZ) * Math.sin(ms / 22) : 0;
+      mug.setAttribute('transform', `translate(${50 + x} ${85 + y - 8 * Math.abs(Math.sin(ms / 95)) * onTheWay}) rotate(${shake + 20 * Math.sin(ms / 105) * onTheWay}) scale(${1 + settle} ${1 - settle}) translate(-50 -85)`);
+      const fizz = between(ms, 60, FIZZ) * (1 - between(ms, HIT, HIT + 160));
+      foam.setAttribute('transform', `translate(50 46) scale(${1 + 0.2 * fizz} ${1 + 0.35 * fizz + 0.06 * Math.sin(ms / 40) * fizz}) translate(-50 -46)`);
+      hat.setAttribute('transform', `translate(0 ${-7 * fizz - 5 * Math.abs(Math.sin(ms / 70)) * fizz}) rotate(${10 * Math.sin(ms / 80) * fizz} 50 38)`);
+      bubbles.forEach((el, i) => {
+        const age = (ms / 520 + i / bubbles.length) % 1, born = ms - age * 520, [px, py] = place(born);
+        el.setAttribute('transform', `translate(${50 + px + 26 * Math.sin(i * 2.4) + 6 * Math.sin(age * 9 + i)} ${38 + py - 50 * age}) scale(${(0.5 + 0.25 * (i % 3)) * (1 - 0.6 * age)})`);
+        el.setAttribute('opacity', born > 40 && born < HIT ? 1 - age * age : 0);
+      });
+      if (ms >= HIT && !hit) {
+        hit = true;
+        if (victim) {
+          boardEl.children[idx(to.r, to.c)].querySelector('.piece').style.visibility = 'hidden';
+          playCaptureBurst(to, victim.type);
+        }
+      }
     });
   }
 
@@ -1927,11 +2041,7 @@
       }
       await explode(ends.filter((q) => diesToPacket(board[idx(q.r, q.c)])));
     } else {
-      const a = board[idx(from.r, from.c)], b = board[idx(to.r, to.c)];
-      pieceElAt(from).style.visibility = 'hidden';
-      pieceElAt(to).style.visibility = 'hidden';
-      const clones = await Promise.all([animatePieceFlight(from, to, a, false), animatePieceFlight(to, from, b, false)]);
-      clones.forEach((el) => el.remove());
+      await staggerOver(to.via, to, true);
     }
   }
 
@@ -2000,6 +2110,7 @@
     castleRights = castleRightsAfter(castleRights, piece, from, to, next);
     tricksLeft = tricksAfter(tricksLeft, piece, to);
     trickMode = false;
+    firstStop = null;
     lastTrick = null;
     if (to.trick) {
       const t = CHESS_SETS[chessSet].tricks[to.trick];
@@ -2099,6 +2210,7 @@
     gameId++;
     tricksLeft = newTricks();
     trickMode = false;
+    firstStop = null;
     lastTrick = null;
     board = newBoard();
     turn = 'w';
