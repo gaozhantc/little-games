@@ -1,0 +1,64 @@
+// The Little Games chess pieces and party trick icons, drawn for this site so
+// they look the same on every device. Each drawing is a <symbol> on a 100x100
+// grid, and pages show one with <svg><use href="#piece-N"></use></svg>.
+//
+// Load this straight after <body>. Pieces take their colours from the page:
+//   --piece-fill, --piece-line, --piece-detail (thin inner lines), --piece-trim
+(() => {
+  const body = 'fill="var(--piece-fill)" stroke="var(--piece-line)" stroke-width="4.5" stroke-linejoin="round"';
+  const trim = 'fill="var(--piece-trim)" stroke="var(--piece-line)" stroke-width="4" stroke-linejoin="round"';
+  const detail = 'fill="none" stroke="var(--piece-detail)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"';
+  const base = `<rect x="27" y="70" width="46" height="11" rx="4" ${trim}/><rect x="19" y="81" width="62" height="13" rx="6" ${body}/>`;
+
+  const drawings = {
+    'piece-P': `<path d="M42 48C42 60 34 65 32 72H68C66 65 58 60 58 48Z" ${body}/><circle cx="50" cy="31" r="16" ${body}/>
+      <rect x="35" y="45" width="30" height="9" rx="4.5" ${body}/><path d="M42 28Q44 23 49 22" ${detail}/>${base}`,
+
+    'piece-R': `<path d="M34 38L31 72H69L66 38Z" ${body}/>
+      <path d="M25 14H38V23H44V14H56V23H62V14H75V35Q75 41 69 41H31Q25 41 25 35Z" ${body}/><path d="M50 52V61" ${detail}/>${base}`,
+
+    'piece-N': `<path d="M34 72C34 59 46 54 48 44C42 49 37 54 30 55C22 56 17 48 20 41C23 33 31 29 34 22L33 8L45 16C64 16 78 32 77 53C77 61 74 67 72 72Z" ${body}/>
+      <path d="M53 24C64 29 69 41 67 58" ${detail}/><circle cx="39" cy="30" r="3.6" fill="var(--piece-detail)"/>
+      <circle cx="26" cy="45" r="2.2" fill="var(--piece-detail)"/>${base}`,
+
+    'piece-B': `<path d="M42 56C42 64 36 67 33 72H67C64 67 58 64 58 56Z" ${body}/>
+      <path d="M50 17C65 27 71 39 67 50Q65 58 57 58H43Q35 58 33 50C29 39 35 27 50 17Z" ${body}/>
+      <circle cx="50" cy="12" r="6" ${trim}/><path d="M56 31L47 45" ${detail}/>${base}`,
+
+    'piece-Q': `<path d="M17 30L32 48L33 21L45 43L50 16L55 43L67 21L68 48L83 30L71 72H29Z" ${body}/>
+      <circle cx="17" cy="28" r="5.5" ${trim}/><circle cx="33" cy="18" r="5.5" ${trim}/><circle cx="50" cy="12" r="6" ${trim}/>
+      <circle cx="67" cy="18" r="5.5" ${trim}/><circle cx="83" cy="28" r="5.5" ${trim}/><path d="M38 61H62" ${detail}/>${base}`,
+
+    'piece-K': `<path d="M45 4H55V11H62V20H55V32H45V20H38V11H45Z" ${trim}/>
+      <path d="M50 40C53 26 78 24 83 40C86 53 74 60 70 72H30C26 60 14 53 17 40C22 24 47 26 50 40Z" ${body}/>
+      <path d="M50 42V60M30 44Q32 53 38 60M70 44Q68 53 62 60" ${detail}/>${base}`,
+
+    // Party tricks, New Year's set. These keep their own colours.
+    'trick-firecracker': `<path d="M61 30Q66 12 82 17" fill="none" stroke="#5b4636" stroke-width="6" stroke-linecap="round"/>
+      <path d="M84 3L88 12L98 13L90 20L93 30L84 25L75 30L77 20L70 13L80 12Z" fill="#ffd23f" stroke="#e8871e" stroke-width="3" stroke-linejoin="round"/>
+      <g transform="rotate(35 45 60)"><rect x="28" y="27" width="34" height="66" rx="7" fill="#e02f2f" stroke="#7d1414" stroke-width="5"/>
+      <path d="M29 42H61M29 78H61" stroke="#ffd23f" stroke-width="8"/></g>`,
+    'trick-rocket': `<g transform="rotate(40 50 50)"><path d="M40 76L50 99L60 76Z" fill="#ffb01f" stroke="#e8661e" stroke-width="4" stroke-linejoin="round"/>
+      <path d="M34 50L17 76L36 74ZM66 50L83 76L64 74Z" fill="#e02f2f" stroke="#2b3350" stroke-width="5" stroke-linejoin="round"/>
+      <path d="M50 3C69 20 70 50 63 77H37C30 50 31 20 50 3Z" fill="#f4f6fb" stroke="#2b3350" stroke-width="5" stroke-linejoin="round"/>
+      <path d="M50 3C59 11 63 20 65 29H35C37 20 41 11 50 3Z" fill="#e02f2f" stroke="#2b3350" stroke-width="5" stroke-linejoin="round"/>
+      <circle cx="50" cy="45" r="8" fill="#59b7f0" stroke="#2b3350" stroke-width="5"/></g>`,
+    'trick-cheers': ['rotate(14 28 55)', 'translate(100 0) scale(-1 1) rotate(14 28 55)'].map((t) => `<g transform="${t}" stroke="#6b5420" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">
+      <path d="M28 62V90M16 91H40" fill="none"/><path d="M13 22H43L40 48Q37 63 28 63Q19 63 16 48Z" fill="#fffbe8"/><path d="M15 36H41L40 48Q37 63 28 63Q19 63 16 48Z" fill="#ffd23f"/></g>`).join('')
+      + '<path d="M50 4V14M36 6L40 14M64 6L60 14" stroke="#ff9d1e" stroke-width="5" stroke-linecap="round"/>',
+    'trick-firework': `<path d="M50 2L60 27L82 12L75 37L99 44L77 57L90 80L65 75L58 98L45 77L22 91L28 66L2 58L24 44L10 21L36 28Z" fill="#ff7a1e" stroke="#b3261e" stroke-width="4" stroke-linejoin="round"/>
+      <path d="M50 25L57 41L74 42L62 54L66 71L50 63L34 71L39 54L27 42L44 41Z" fill="#ffe45c"/>`,
+    'trick-redpacket': `<rect x="19" y="5" width="62" height="90" rx="8" fill="#d9232e" stroke="#7d1018" stroke-width="5"/>
+      <path d="M21 14Q50 56 79 14" fill="none" stroke="#ffcf4a" stroke-width="5"/><circle cx="50" cy="43" r="14" fill="#ffcf4a" stroke="#a86d12" stroke-width="4"/>
+      <path d="M50 36L56 43L50 50L44 43Z" fill="#d9232e"/><path d="M35 77H65" stroke="#ffcf4a" stroke-width="6" stroke-linecap="round"/>`,
+    'trick-tophat': `<path d="M27 14H73L69 72H31Z" fill="#33303f" stroke="#0f0d16" stroke-width="5" stroke-linejoin="round"/>
+      <path d="M30 52H70L69 68H31Z" fill="#e02f2f"/><rect x="7" y="70" width="86" height="16" rx="8" fill="#33303f" stroke="#0f0d16" stroke-width="5"/>
+      <path d="M38 24L39 42" stroke="#77728c" stroke-width="5" stroke-linecap="round"/>`,
+    ice: `<path d="M50 6L90 26V72L50 94L10 72V26Z" fill="#9fdcfb" stroke="#1f6fb0" stroke-width="6" stroke-linejoin="round"/>
+      <path d="M50 6L90 26L50 47L10 26Z" fill="#e4f7ff" stroke="#1f6fb0" stroke-width="5" stroke-linejoin="round"/><path d="M50 47V92" stroke="#1f6fb0" stroke-width="5"/>
+      <path d="M22 44V62" stroke="#fff" stroke-width="6" stroke-linecap="round"/>`,
+  };
+
+  const symbols = Object.entries(drawings).map(([id, art]) => `<symbol id="${id}" viewBox="0 0 100 100">${art}</symbol>`);
+  document.body.insertAdjacentHTML('afterbegin', `<svg hidden style="display:none" aria-hidden="true">${symbols.join('')}</svg>`);
+})();

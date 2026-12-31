@@ -5,7 +5,6 @@
 <script src="live-reload.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Little Games</title>
-<link rel="stylesheet" href="chess-pieces.css" />
 <style>
   :root {
     --bg: #faf7f2;
@@ -43,6 +42,7 @@
   }
   .card:hover { transform: translateY(-2px); box-shadow: 0 6px 18px rgba(0,0,0,0.08); }
   .card-icon { font-size: 36px; }
+  svg.card-icon { width: 44px; height: 44px; --piece-fill: #3d3431; --piece-line: #15100e; --piece-detail: #f0e2cf; --piece-trim: var(--accent); }
   .card-name { font-weight: 600; font-size: 14.5px; }
 
   .empty-card {
@@ -62,6 +62,7 @@
 </style>
 </head>
 <body>
+<script src="chess-pieces.js"></script>
 
 <div class="page">
   <h1>🎮 Little Games</h1>
@@ -73,7 +74,7 @@
       <span class="card-name">Tic-Tac-Toe</span>
     </a>
     <a class="card" href="games/chess.html">
-      <span class="card-icon chess-glyph">♞</span>
+      <svg class="card-icon" aria-hidden="true"><use href="#piece-N"></use></svg>
       <span class="card-name">Chess</span>
     </a>
     <div class="empty-card">more games<br>will show up here</div>

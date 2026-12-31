@@ -5,7 +5,6 @@
 <script src="../live-reload.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Chess</title>
-<link rel="stylesheet" href="../chess-pieces.css" />
 <style>
   :root {
     --bg: #faf7f2;
@@ -47,7 +46,8 @@
   .back-link { align-self: flex-start; color: var(--ink-soft); font-size: 13px; text-decoration: none; }
   .back-link:hover { text-decoration: underline; }
 
-  h1 { font-size: 22px; margin: 0; }
+  h1 { font-size: 22px; margin: 0; display: flex; align-items: center; gap: 6px; }
+  .piece.title-piece > .sprite { width: 30px; height: 30px; }
   .status { font-size: 16px; font-weight: 600; min-height: 22px; text-align: center; }
   .status.check { color: #c0392b; }
 
@@ -196,21 +196,11 @@
     z-index: 33;
   }
 
-  /* Both colors now render the same solid glyph (see PIECE_GLYPH's own
-     comment) -- white vs. black is purely this CSS. White needs a dark
-     outline to read against the light square color; black already has
-     enough natural contrast and only needs a soft lift. */
-  .piece.white-piece {
-    color: #fbf8f1;
-    text-shadow:
-      -1.2px -1.2px 0 #2b2420, 1.2px -1.2px 0 #2b2420,
-      -1.2px  1.2px 0 #2b2420, 1.2px  1.2px 0 #2b2420,
-      0 1px 2px rgba(0,0,0,0.3);
-  }
-  .piece.black-piece {
-    color: #1a1512;
-    filter: drop-shadow(0 1px 1px rgba(0,0,0,0.45));
-  }
+  /* Both sides use the same drawings (chess-pieces.js) in different colours. */
+  .piece.white-piece { --piece-fill: #fffaf0; --piece-line: #2b2420; --piece-detail: #2b2420; --piece-trim: #f0a04b; }
+  .piece.black-piece { --piece-fill: #3d3431; --piece-line: #15100e; --piece-detail: #f0e2cf; --piece-trim: #c4501d; }
+  .piece > .sprite { width: calc(var(--sq) * 0.8); height: calc(var(--sq) * 0.8); filter: drop-shadow(0 1px 1px rgba(0,0,0,0.35)); }
+  .sprite { display: block; flex: none; }
 
   .sq .legal-dot {
     position: absolute;
@@ -283,7 +273,10 @@
   .promo-box p { margin: 0; font-size: 13px; color: var(--ink-soft); }
   .promo-choices { display: flex; gap: 10px; }
   .promo-choices button {
-    font-size: 36px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
     width: 56px;
     height: 56px;
     border-radius: 10px;
@@ -334,12 +327,11 @@
   body.set-newyear .board { --light-sq: #f3e3b3; --dark-sq: #6f86c9; --legal-dot: rgba(176, 63, 214, 0.55); border-color: #d4a72c; }
   .badge {
     position: absolute;
-    right: calc(var(--sq) * -0.16);
-    bottom: calc(var(--sq) * -0.09);
-    font-size: calc(var(--sq) * 0.268);
-    font-family: system-ui, sans-serif;
-    line-height: 1;
-    text-shadow: none;
+    right: calc(var(--sq) * -0.08);
+    bottom: calc(var(--sq) * -0.06);
+    width: calc(var(--sq) * 0.34);
+    height: calc(var(--sq) * 0.34);
+    filter: drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px #fff);
   }
   .badge.used { opacity: 0.25; filter: grayscale(1); }
   .trick-mark {
@@ -357,27 +349,28 @@
     color: #7a1fa0;
     text-shadow: 0 0 4px #fff, 0 0 4px #fff;
   }
-  .piece.frozen::after {
-    content: '🧊' attr(data-frozen);
+  /* How many more turns an immobilised piece has to sit out. */
+  .frozen-mark {
     position: absolute;
-    left: calc(var(--sq) * -0.14);
+    left: calc(var(--sq) * -0.07);
     top: calc(var(--sq) * -0.07);
-    font-size: calc(var(--sq) * 0.25);
-    font-family: system-ui, sans-serif;
+    display: flex;
+    align-items: center;
+    font-size: calc(var(--sq) * 0.27);
     font-weight: 800;
     line-height: 1;
     color: #0b4f9e;
-    text-shadow: 0 0 3px #fff, 0 0 3px #fff;
+    background: #fff;
+    border-radius: 99px;
+    padding: 0 calc(var(--sq) * 0.08) 0 calc(var(--sq) * 0.03);
+    box-shadow: 0 1px 2px rgba(0,0,0,0.4);
   }
+  .frozen-mark .sprite { width: calc(var(--sq) * 0.28); height: calc(var(--sq) * 0.28); }
   .flying-trick {
     position: absolute;
     width: var(--sq);
     height: var(--sq);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: calc(var(--sq) * 0.607);
-    line-height: 1;
+    padding: calc(var(--sq) * 0.12);
     pointer-events: none;
     z-index: 34;
   }
@@ -486,10 +479,11 @@
 </style>
 </head>
 <body>
+<script src="../chess-pieces.js"></script>
 
 <div class="page">
   <a class="back-link" href="../index.html">← Little Games</a>
-  <h1><span class="chess-glyph">♞</span> Chess</h1>
+  <h1><span class="piece black-piece title-piece"><svg class="sprite" aria-hidden="true"><use href="#piece-N"></use></svg></span> Chess</h1>
   <div class="status" id="status">White to move</div>
   <div class="mode-label" id="modeLabel"></div>
 
@@ -594,7 +588,33 @@
   // glyphs for BOTH colors and doing the white/black distinction
   // entirely in CSS (color + a dark outline for contrast) sidesteps the
   // font-rendering quirk rather than fighting it.
-  const PIECE_GLYPH = { K: '♚', Q: '♛', R: '♜', B: '♝', N: '♞', P: '♟' };
+  const PIECE_NAME = { K: 'king', Q: 'queen', R: 'rook', B: 'bishop', N: 'knight', P: 'pawn' };
+
+  // A drawing from chess-pieces.js.
+  function sprite(id, className = 'sprite') {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('class', className);
+    svg.setAttribute('aria-hidden', 'true');
+    const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+    use.setAttribute('href', '#' + id);
+    svg.appendChild(use);
+    return svg;
+  }
+
+  // Turns an element into a piece.
+  function drawPiece(el, { color, type }) {
+    el.classList.add('piece', color === 'w' ? 'white-piece' : 'black-piece');
+    el.setAttribute('aria-label', (color === 'w' ? 'white ' : 'black ') + PIECE_NAME[type]);
+    el.appendChild(sprite('piece-' + type));
+  }
+
+  function drawFrozen(el, turns) {
+    const mark = document.createElement('span');
+    mark.className = 'frozen-mark';
+    mark.append(sprite('ice'), String(turns));
+    el.classList.add('frozen');
+    el.appendChild(mark);
+  }
 
   // Chess sets. A set with `tricks` gives every kind of piece one special
   // move, which each player can use once per game (or `uses` times) in place
@@ -606,12 +626,12 @@
     newyear: {
       name: "New Year's",
       tricks: {
-        P: { icon: '🧨', piece: 'Pawn', name: 'Firecracker', uses: 4, text: 'blows itself up with every enemy piece touching it, except the king. Works 4 times per game' },
-        N: { icon: '🚀', piece: 'Knight', name: 'Rocket', text: 'flies to any empty square' },
-        B: { icon: '🥂', piece: 'Bishop', name: 'Cheers', text: 'swaps places with another of your pieces' },
-        R: { icon: '💥', piece: 'Rook', name: 'Firework', text: 'shoots the first enemy in a straight line without moving' },
-        Q: { icon: '🧧', piece: 'Queen', name: 'Red packet barrage', text: 'wakes up once 5 pieces have died in the game, yours or theirs. Fires three red packets side by side in one direction. Each hits the first piece in its way, even your own: pieces worth less than 5 die, rooks and queens can\'t move for two rounds (they still guard squares), and kings are unharmed' },
-        K: { icon: '🎩', piece: 'King', name: 'Midnight dash', text: 'dashes to an empty square two steps away' },
+        P: { icon: '🧨', sprite: 'trick-firecracker', piece: 'Pawn', name: 'Firecracker', uses: 4, text: 'blows itself up with every enemy piece touching it, except the king. Works 4 times per game' },
+        N: { icon: '🚀', sprite: 'trick-rocket', piece: 'Knight', name: 'Rocket', text: 'flies to any empty square' },
+        B: { icon: '🥂', sprite: 'trick-cheers', piece: 'Bishop', name: 'Cheers', text: 'swaps places with another of your pieces' },
+        R: { icon: '💥', sprite: 'trick-firework', piece: 'Rook', name: 'Firework', text: 'shoots the first enemy in a straight line without moving' },
+        Q: { icon: '🧧', sprite: 'trick-redpacket', piece: 'Queen', name: 'Red packet barrage', text: 'wakes up once 5 pieces have died in the game, yours or theirs. Fires three red packets side by side in one direction. Each hits the first piece in its way, even your own: pieces worth less than 5 die, rooks and queens can\'t move for two rounds (they still guard squares), and kings are unharmed' },
+        K: { icon: '🎩', sprite: 'trick-tophat', piece: 'King', name: 'Midnight dash', text: 'dashes to an empty square two steps away' },
       },
     },
   };
@@ -1207,18 +1227,13 @@
         if (piece) {
           const span = document.createElement('span');
           const isSelected = selected && selected[0] === r && selected[1] === c;
-          span.className = 'piece chess-glyph ' + (piece.color === 'w' ? 'white-piece' : 'black-piece') + (isSelected ? ' enlarged' : '');
-          span.textContent = PIECE_GLYPH[piece.type];
-          if (piece.frozen) {
-            span.classList.add('frozen');
-            span.dataset.frozen = piece.frozen;
-          }
+          drawPiece(span, piece);
+          span.setAttribute('role', 'img');
+          span.classList.toggle('enlarged', !!isSelected);
+          if (piece.frozen) drawFrozen(span, piece.frozen);
           if (tricksLeft && piece.type in tricksLeft[piece.color]) {   // a bot's pieces have none
-            const badge = document.createElement('span');
             const ready = tricksLeft[piece.color][piece.type] && (piece.type !== 'Q' || deadCount(board) >= BARRAGE_WAKES_AT);
-            badge.className = 'badge' + (ready ? '' : ' used');
-            badge.textContent = CHESS_SETS[chessSet].tricks[piece.type].icon;
-            span.appendChild(badge);
+            span.appendChild(sprite(CHESS_SETS[chessSet].tricks[piece.type].sprite, 'badge' + (ready ? '' : ' used')));
           }
           sq.appendChild(span);
         }
@@ -1352,8 +1367,8 @@
       // rules are compound selectors (.piece.white-piece), so without
       // it neither matches and the flying clone falls back to the
       // default dark ink color regardless of which side it belongs to.
-      flying.className = 'flying-piece piece chess-glyph ' + (piece.color === 'w' ? 'white-piece' : 'black-piece');
-      flying.textContent = PIECE_GLYPH[piece.type];
+      flying.className = 'flying-piece';
+      drawPiece(flying, piece);
       flying.style.left = startX + 'px';
       flying.style.top = startY + 'px';
       flying.style.width = fromRect.width + 'px';
@@ -1561,7 +1576,7 @@
       }
       await wait(500);
     };
-    // Flies an emoji from one square to another and leaves it there.
+    // Flies a drawing from one square to another and leaves it there.
     const shoot = async (icon, a, b) => {
       const origin = boardOrigin();
       const corner = (q) => {
@@ -1569,32 +1584,31 @@
         return [rect.left - origin.x, rect.top - origin.y];
       };
       const [x, y] = corner(a), [tx, ty] = corner(b);
-      const shot = document.createElement('span');
-      shot.className = 'flying-trick';
-      shot.textContent = icon;
+      const shot = sprite(icon, 'flying-trick');
       shot.style.left = x + 'px';
       shot.style.top = y + 'px';
       boardEl.appendChild(shot);
       await shot.animate(
         [{ transform: 'scale(0.5)' }, { transform: `translate(${tx - x}px, ${ty - y}px) scale(1.2)` }],
-        { duration: icon === '🧧' ? 550 : 350, easing: 'ease-in', fill: 'forwards' }
+        { duration: icon === 'trick-redpacket' ? 550 : 350, easing: 'ease-in', fill: 'forwards' }
       ).finished;
       return shot;
     };
     if (to.trick === 'P') {
       await explode([from, ...blastVictims(board, from.r, from.c)]);
     } else if (to.trick === 'R') {
-      (await shoot('💥', from, to)).remove();
+      (await shoot('trick-firework', from, to)).remove();
       await explode([to]);
     } else if (to.trick === 'Q') {
       const packets = redPackets(board, from, to);
-      const shots = await Promise.all(packets.map((q) => shoot('🧧', q.start, q.end)));
+      const shots = await Promise.all(packets.map((q) => shoot('trick-redpacket', q.start, q.end)));
       shots.forEach((el) => el.remove());
       const ends = packets.map((q) => q.end);
       for (const q of ends) {
         if (freezesFromPacket(board[idx(q.r, q.c)])) {
-          pieceElAt(q).classList.add('frozen');
-          pieceElAt(q).dataset.frozen = FROZEN_ROUNDS;
+          const el = pieceElAt(q);
+          if (el.querySelector('.frozen-mark')) el.querySelector('.frozen-mark').remove();
+          drawFrozen(el, FROZEN_ROUNDS);
         }
       }
       await explode(ends.filter((q) => diesToPacket(board[idx(q.r, q.c)])));
@@ -1628,8 +1642,8 @@
     promoChoices.innerHTML = '';
     for (const t of ['Q', 'R', 'B', 'N']) {
       const btn = document.createElement('button');
-      btn.className = 'piece chess-glyph ' + (color === 'w' ? 'white-piece' : 'black-piece');
-      btn.textContent = PIECE_GLYPH[t];
+      btn.type = 'button';
+      drawPiece(btn, { color, type: t });
       btn.addEventListener('click', () => {
         promoBackdrop.hidden = true;
         finishMove(pendingPromotion.from, pendingPromotion.to, t);
