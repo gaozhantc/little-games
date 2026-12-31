@@ -22,11 +22,11 @@
 
   // New Year's bishop: a beer mug on the usual base, with the bishop's hat in the foam.
   const mug = {
-    glass: `<path d="M32 48H25Q18 48 18 55V58Q18 65 25 65H32" fill="none" stroke="var(--piece-line)" stroke-width="12"/><path d="M32 48H25Q18 48 18 55V58Q18 65 25 65H32" fill="none" stroke="#ffe9a8" stroke-width="4"/>
-      <rect x="31" y="38" width="38" height="36" fill="#ffb52e" stroke="var(--piece-line)" stroke-width="4.5" stroke-linejoin="round"/><path d="M43 54V68M57 54V68" stroke="#e08a12" stroke-width="3.5" stroke-linecap="round"/>
-      <g fill="#fff3c4"><circle cx="37" cy="64" r="2.2"/><circle cx="50" cy="57" r="2.4"/><circle cx="50" cy="67" r="1.8"/><circle cx="63" cy="60" r="2.2"/></g>${base}`,
-    hat: `<path d="M50 9C61 16 66 25 63 32Q61 38 55 38H45Q39 38 37 32C34 25 39 16 50 9Z" ${body}/><circle cx="50" cy="7" r="5" ${trim}/><path d="M55 18L48 27" ${detail}/>`,
-    foam: `<path d="M27 42C21 36 27 28 35 32C39 27 47 28 50 32C54 27 62 28 65 32C74 29 79 38 73 43C73 53 63 54 62 46C58 49 53 48 50 46C46 49 42 48 40 46C40 56 28 55 29 45C28 45 27 43 27 42Z" fill="#fffdf3" stroke="var(--piece-line)" stroke-width="4" stroke-linejoin="round"/>`,
+    glass: `<path d="M38 48H32Q25 48 25 54V59Q25 65 32 65H38" fill="none" stroke="var(--piece-line)" stroke-width="11"/><path d="M38 48H32Q25 48 25 54V59Q25 65 32 65H38" fill="none" stroke="#ffe9a8" stroke-width="3.5"/>
+      <path d="M37 38H63L61 74H39Z" fill="#ffb52e" stroke="var(--piece-line)" stroke-width="4.5" stroke-linejoin="round"/><path d="M50 53V68" stroke="#e08a12" stroke-width="3.5" stroke-linecap="round"/>
+      <g fill="#fff3c4"><circle cx="43.5" cy="64" r="2"/><circle cx="44" cy="54" r="1.7"/><circle cx="56.5" cy="58" r="2.2"/><circle cx="55.5" cy="67" r="1.6"/></g>${base}`,
+    hat: `<path d="M50 9C58 16 63 24 61 31Q59 37 54 37H46Q41 37 39 31C37 24 42 16 50 9Z" ${body}/><circle cx="50" cy="7" r="5" ${trim}/><path d="M54 18L48 26" ${detail}/>`,
+    foam: `<path d="M34 41C29 36 33 29 40 32C43 28 48 28 50 31C53 28 58 28 60 32C67 29 71 36 66 41C67 50 58 51 57 45C54 48 50 47 48 45C46 47 44 47 43 46C43 55 34 54 35 44Z" fill="#fffdf3" stroke="var(--piece-line)" stroke-width="4" stroke-linejoin="round"/>`,
   };
 
   const drawings = {
