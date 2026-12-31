@@ -1575,7 +1575,21 @@
     makeMove(fromRC, chosen);
   }
 
-  // The firecracker's fuse: a burning rope swings out from behind the pawn,
+  // The rope's direction, in degrees, `s` along it (0 at the pawn, 1 at the
+  // end) after `ms`. It starts coiled up behind the pawn. Each bit uncurls
+  // a little later than the bit before it and swings too far before it
+  // settles, which is what makes it whip out instead of turning stiffly.
+  const ROPE_LENGTH = 185, ROPE_STEPS = 60, ROPE_STRANDS = 19;
+  function ropeAngle(s, ms) {
+    const coiled = 70 + 560 * s;
+    const settled = 48 * Math.cos(6.5 * s) - 14 + 30 * s;
+    const x = Math.max(0, ms - 260 * s) / 300;
+    const uncurled = 1 - Math.exp(-4.2 * x) * Math.cos(6 * x);
+    const ripple = 16 * s * Math.sin(9 * s - ms / 55) * Math.exp(-ms / 900);
+    return coiled + (settled - coiled) * uncurled + ripple;
+  }
+
+  // The firecracker's fuse: a burning rope whips out from behind the pawn,
   // then the fire races along it until it reaches the pawn. Drawn on a
   // 100x100 grid over the pawn's square. Returns the drawing, still showing.
   async function burnFuse(from) {
@@ -1590,38 +1604,53 @@
     Object.assign(svg.style, {
       left: rect.left - origin.x + 'px', top: rect.top - origin.y + 'px', width: rect.width + 'px', height: rect.height + 'px',
     });
-    const rope = 'd="M50 66C76 98 106 84 116 54S148 8 178 28" pathLength="1" stroke-dasharray="1 1" fill="none"';
-    svg.innerHTML = `<g transform="translate(50 0) scale(${side} 1) translate(-50 0)"><g class="swing" style="transform-origin: 50px 66px">
-        <path class="rope" ${rope} stroke="#4a3320" stroke-width="12"/><path class="rope" ${rope} stroke="#d9b27c" stroke-width="7"/>
-        <g class="fire"><use href="#flame" x="-22" y="-36" width="44" height="44"/></g></g></g>
+    // The rope is a row of slanted, overlapping strands, like real twisted rope.
+    const strand = '<g class="strand"><ellipse rx="12" ry="6.6" fill="#d8a765" stroke="#5a3818" stroke-width="2.6"/><path d="M-7 -1.6Q0 -4.4 6 -2.4" fill="none" stroke="#f6dcae" stroke-width="2.2" stroke-linecap="round"/></g>';
+    svg.innerHTML = `<g transform="translate(50 0) scale(${side} 1) translate(-50 0)">${strand.repeat(ROPE_STRANDS)}
+        <g class="fire"><use href="#flame" x="-24" y="-40" width="48" height="48"/>${'<circle class="spark" r="3" fill="#ffd23f"/>'.repeat(5)}</g></g>
       <g class="pawn" style="transform-origin: 50px 60px"><use href="#piece-P-coin"/></g>`;
     square.querySelector('.piece').style.visibility = 'hidden';
     boardEl.appendChild(svg);
 
-    const [swing, fire, pawn] = ['.swing', '.fire', '.pawn'].map((s) => svg.querySelector(s));
-    const ropes = [...svg.querySelectorAll('.rope')];
-    // Where the fire is at each step, from the rope's far end back to the pawn.
-    const length = ropes[0].getTotalLength();
-    const path = Array.from({ length: 21 }, (_, i) => ropes[0].getPointAtLength(length * (1 - i / 20)));
-    const at = (p, scale) => `translate(${p.x}px, ${p.y}px) scale(${scale})`;
-    fire.style.transform = at(path[0], 1);
-
-    await swing.animate(
-      [
-        { transform: 'rotate(150deg) scale(0.2)', offset: 0 },
-        { transform: 'rotate(-28deg) scale(1)', offset: 0.55 },
-        { transform: 'rotate(12deg) scale(1)', offset: 0.8 },
-        { transform: 'rotate(0deg) scale(1)', offset: 1 },
-      ],
-      { duration: 600, easing: 'ease-out', fill: 'forwards' }
-    ).finished;
-
-    const burn = { duration: 420, easing: 'ease-in', fill: 'forwards' };
-    for (const r of ropes) r.animate([{ strokeDashoffset: 0 }, { strokeDashoffset: 1 }], burn);
-    await fire.animate(path.map((p, i) => ({ transform: at(p, (i % 2 ? 1.5 : 1.1) + i * 0.03) })), burn).finished;
+    const strands = [...svg.querySelectorAll('.strand')], sparks = [...svg.querySelectorAll('.spark')];
+    const fire = svg.querySelector('.fire'), pawn = svg.querySelector('.pawn');
+    const SWING = 760, BURN = 480;
+    const drawRope = (ms) => {
+      const points = [{ x: 50, y: 68, angle: ropeAngle(0, ms) }];
+      for (let i = 1; i <= ROPE_STEPS; i++) {
+        const angle = ropeAngle(i / ROPE_STEPS, ms), a = angle * Math.PI / 180, last = points[i - 1];
+        points.push({ x: last.x + Math.cos(a) * ROPE_LENGTH / ROPE_STEPS, y: last.y + Math.sin(a) * ROPE_LENGTH / ROPE_STEPS, angle });
+      }
+      const at = (s) => points[Math.round(Math.max(0, Math.min(1, s)) * ROPE_STEPS)];
+      const burnt = Math.max(0, ms - SWING) / BURN;
+      const left = 1 - burnt ** 1.7;   // the fire speeds up as it goes
+      strands.forEach((el, i) => {
+        const s = i / (ROPE_STRANDS - 1), q = at(s);
+        el.style.display = s > left ? 'none' : '';
+        el.setAttribute('transform', `translate(${q.x} ${q.y}) rotate(${q.angle - 42})`);
+        // Charred and glowing right next to the fire.
+        el.firstChild.setAttribute('fill', left - s < 0.05 ? '#e8501a' : left - s < 0.11 ? '#7a4a22' : '#d8a765');
+      });
+      const tip = at(left);
+      fire.setAttribute('transform', `translate(${tip.x} ${tip.y}) scale(${(1 + 0.45 * burnt + 0.12 * Math.sin(ms / 18)).toFixed(3)})`);
+      sparks.forEach((el, i) => {
+        const age = (ms / 260 + i / sparks.length) % 1, a = i * 2.4 + Math.floor(ms / 260 + i / sparks.length);
+        el.setAttribute('transform', `translate(${Math.cos(a) * 34 * age} ${Math.sin(a) * 26 * age - 10}) scale(${1 - age})`);
+      });
+    };
+    await new Promise((resolve) => {
+      let start = null;
+      const frame = (now) => {
+        if (start === null) start = now;
+        const ms = Math.min(now - start, SWING + BURN);
+        drawRope(ms);
+        if (ms < SWING + BURN) requestAnimationFrame(frame); else resolve();
+      };
+      requestAnimationFrame(frame);
+    });
 
     // Lit: the pawn flares up and shakes for a moment.
-    ropes.forEach((r) => r.remove());
+    strands.forEach((el) => el.remove());
     fire.remove();
     await pawn.animate(
       [0, -7, 7, -7, 7, 0].map((x, i) => ({ transform: `translate(${x}px, 0) scale(${1 + i * 0.04})`, filter: `brightness(${1 + i * 0.25})` })),
