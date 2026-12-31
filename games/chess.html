@@ -624,8 +624,8 @@
   }
 
   // Chess sets. A set with `tricks` gives every kind of piece one special
-  // move, which each player can use once per game (or `uses` times) in place
-  // of a normal move.
+  // move, which every piece can use once per game in place of a normal move
+  // (pawns share `uses` between them).
   // Bots only play normal chess: they get no tricks and don't expect yours.
   // What each trick does is in trickMoves() and simulateMove().
   const CHESS_SETS = {
@@ -768,7 +768,7 @@
   let mode = null;              // 'pvp' or 'bot'; null until chosen in the opening box
   let botLevel = null;          // 'easy' | 'medium' | 'hard' | 'stockfish'
   let chessSet = 'classic';     // key into CHESS_SETS
-  let tricksLeft = null;        // {w: {P: true, ...}, b: {...}}, or null for a set without tricks
+  let tricksLeft = null;        // {w: {P: 4, N: 1, ...}, b: {...}}, or null for a set without tricks; see usesLeft()
   let trickMode = false;        // true while choosing where to use the selected piece's trick
   let lastTrick = null;         // sentence about the last move, if it was a trick
   let gameId = 0;               // goes up on every reset, so a bot still thinking about an old game gives up
@@ -910,7 +910,7 @@
   // can never take a king, so it never counts as giving check either.
   function trickMoves(bd, r, c, tricks) {
     const piece = bd[idx(r, c)];
-    if (!tricks || !piece || piece.frozen || !tricks[piece.color][piece.type]) return [];
+    if (!tricks || !piece || piece.frozen || !usesLeft(tricks, piece)) return [];
     const { color, type } = piece;
     const moves = [];
     const add = (rr, cc) => moves.push({ r: rr, c: cc, trick: type });
@@ -960,7 +960,7 @@
 
   // Pieces that have died so far. A pawn brought back by a king still counts.
   function deadCount(bd) {
-    const revived = tricksLeft ? ['w', 'b'].filter((color) => tricksLeft[color].K === 0).length : 0;
+    const revived = bd.filter((p) => p && p.type === 'K' && p.spent).length;
     return 32 - bd.filter(Boolean).length + revived;
   }
 
@@ -1009,15 +1009,20 @@
     });
   }
 
-  // Uses up a played trick. A piece that joins the game (a promoted pawn, or a
-  // pawn the king brought back) comes with one use of its own trick.
-  function tricksAfter(tricks, piece, to, promoType) {
-    const joined = promoType || (to.trick === 'K' ? 'P' : null);
-    if (!tricks || !(piece.type in tricks[piece.color])) return tricks;   // no tricks, or a bot
-    const left = { ...tricks[piece.color] };
-    if (to.trick) left[to.trick]--;
-    if (joined) left[joined]++;
-    return { ...tricks, [piece.color]: left };
+  // How many times this piece can still use its trick. Pawns share their
+  // firecrackers, counted in `tricks`. Every other piece has one use of its
+  // own and is marked `spent` after it, so a promoted piece starts fresh.
+  function usesLeft(tricks, piece) {
+    if (!tricks || !(piece.type in tricks[piece.color])) return 0;   // no tricks, or a bot
+    return piece.type === 'P' ? tricks[piece.color].P : piece.spent ? 0 : 1;
+  }
+
+  // The shared firecrackers after a move. A pawn brought back by the king
+  // comes with one of its own.
+  function tricksAfter(tricks, piece, to) {
+    if (to.trick !== 'P' && to.trick !== 'K') return tricks;
+    const { P } = tricks[piece.color];
+    return { ...tricks, [piece.color]: { ...tricks[piece.color], P: to.trick === 'P' ? P - 1 : P + 1 } };
   }
 
   function isLegalCastle(bd, color, side) {
@@ -1037,7 +1042,8 @@
   // king in check?) and for actually committing a chosen move.
   function simulateMove(bd, from, to, promoType) {
     const next = bd.slice();
-    const piece = next[idx(from.r, from.c)];
+    const piece = to.trick ? { ...bd[idx(from.r, from.c)], spent: true } : bd[idx(from.r, from.c)];
+    next[idx(from.r, from.c)] = piece;
     let captured = next[idx(to.r, to.c)];
 
     if (to.trick === 'P') {
@@ -1165,7 +1171,7 @@
   // of the key. En passant only counts when a pawn can legally make
   // that capture, not after every two-square pawn move.
   function positionKey(bd = board, side = turn) {
-    const squares = bd.map((p) => (p ? p.color + p.type + (p.frozen || '') : '--')).join('');
+    const squares = bd.map((p) => (p ? p.color + p.type + (p.frozen || '') + (p.spent ? 'x' : '') : '--')).join('');
     const rights = ['w', 'b'].map((c) => `${+castleRights[c].K}${+castleRights[c].Q}`).join('');
     const canEnPassant = enPassantTarget && allLegalMoves(bd, side).some((m) => m.to.isEnPassant);
     const tricks = tricksLeft ? JSON.stringify(tricksLeft) : '';
@@ -1178,7 +1184,7 @@
   // be forced, but it can happen.)
   function isInsufficientMaterial(bd) {
     // Not over while a king can still bring back a pawn.
-    if (tricksLeft && ['w', 'b'].some((color) => tricksLeft[color].K && deadPawns(color))) return false;
+    if (bd.some((p) => p && p.type === 'K' && usesLeft(tricksLeft, p) && deadPawns(p.color))) return false;
     const extras = [];
     bd.forEach((p, i) => {
       if (p && p.type !== 'K') extras.push({ type: p.type, shade: (Math.floor(i / 8) + i % 8) % 2 });
@@ -1266,7 +1272,7 @@
           span.classList.toggle('enlarged', !!isSelected);
           if (piece.frozen) drawFrozen(span, piece.frozen);
           if (tricksLeft && piece.type in tricksLeft[piece.color]) {   // a bot's pieces have none
-            const ready = tricksLeft[piece.color][piece.type] && isAwake(board, piece.color, piece.type);
+            const ready = usesLeft(tricksLeft, piece) && isAwake(board, piece.color, piece.type);
             span.appendChild(sprite(CHESS_SETS[chessSet].tricks[piece.type].sprite, 'badge' + (ready ? '' : ' used')));
           }
           sq.appendChild(span);
@@ -1303,13 +1309,14 @@
     trickBtn.hidden = true;
     trickTextEl.textContent = lastTrick || 'Select a piece to see its party trick.';
     if (!selected) return;
-    const { type, frozen } = board[idx(...selected)];
+    const piece = board[idx(...selected)];
+    const { type, frozen } = piece;
     const t = CHESS_SETS[chessSet].tricks[type];
-    const left = tricksLeft[turn][type];
-    const title = `${t.icon} ${t.name}${left && (t.uses || left > 1) ? ` (${left} left)` : ''}: `;
+    const left = usesLeft(tricksLeft, piece);
+    const title = `${t.icon} ${t.name}${t.uses && left ? ` (${left} left)` : ''}: `;
     const dead = deadCount(board);
     if (frozen) trickTextEl.textContent = `🧊 A red packet hit this piece. It can't move for ${frozen === 1 ? 'this turn' : `${frozen} turns`}.`;
-    else if (!left) trickTextEl.textContent = title + (t.uses ? 'all used up' : 'already used this game');
+    else if (!left) trickTextEl.textContent = title + (t.uses ? 'all used up' : `this ${t.piece.toLowerCase()} has already used it`);
     else if (type === 'Q' && dead < BARRAGE_WAKES_AT) trickTextEl.textContent = `${title}asleep until ${BARRAGE_WAKES_AT} pieces have died (${dead} so far)`;
     else if (!isAwake(board, turn, type)) trickTextEl.textContent = title + 'asleep until one of your pawns has died';
     else if (trickMode) trickTextEl.textContent = title + (type === 'P' ? 'click the pawn to light it' : type === 'Q' ? 'click an arrow to choose the direction' : 'click a purple square');
@@ -1908,7 +1915,7 @@
 
     enPassantTarget = enPassantAfter(piece, from, to);
     castleRights = castleRightsAfter(castleRights, piece, from, to, next);
-    tricksLeft = tricksAfter(tricksLeft, piece, to, promoType);
+    tricksLeft = tricksAfter(tricksLeft, piece, to);
     trickMode = false;
     lastTrick = null;
     if (to.trick) {
@@ -2423,7 +2430,7 @@
     trickListEl.hidden = !tricks;
     trickListEl.innerHTML = tricks
       ? '<li><b>Party tricks</b>: select a piece, then "Use it". ' +
-        (mode === 'bot' ? 'You can use each trick' : 'Each side can use each trick') + ' once per game (firecrackers 4 times), instead of a normal move. Promoted pawns and pawns brought back to life come with an extra use of their trick. Tricks never take a king.' +
+        'Every piece can use its trick once per game, instead of a normal move. Pawns share 4 firecrackers, plus one more for a pawn brought back to life. A promoted pawn gets the trick of its new piece. Tricks never take a king.' +
         (mode === 'bot' ? " The bot has no tricks and doesn't know about yours. Surprise it!" : '') + '</li>' +
         Object.values(tricks).map((t) => `<li>${t.icon} <b>${t.piece}, ${t.name}</b>: ${t.text}</li>`).join('')
       : '';
