@@ -614,10 +614,10 @@
     el.appendChild(special === 'queen-crown' ? queenSprite() : sprite(special || 'piece-' + type));
   }
 
-  // A bank note that moves like cloth: a strip of hinged pieces hanging from
+  // A bank note that moves like cloth: a strip of hinged pieces held at
   // (x, y). `pose` is the angle each piece has at rest. Moving the note drags
   // the pieces back through the air, neighbours pull each other along, and
-  // then they swing back like pendulums until they are still.
+  // then they spring back and sway until they are still.
   const NOTE_JOINTS = 7;
   function clothNote(parent, length = 26, width = 14) {
     const el = document.createElementNS('http://www.w3.org/2000/svg', 'g');
@@ -626,7 +626,7 @@
     parent.appendChild(el);
     const [sheet, fold, seal] = el.children;
     const phase = Math.random() * 6;
-    let joints = null, time = 0, flutter = 0;   // flutter: 0 hanging still, 1 flying about
+    let joints = null, time = 0, flutter = 0;   // flutter: 0 standing still, 1 flying about
     let held = null, moved = [0, 0];            // where it is held, and how far its drawing has moved
     const lean = Array(NOTE_JOINTS).fill(0), speed = Array(NOTE_JOINTS).fill(0);   // each piece's angle away from its pose
     const step = (x, y, pose, ms, { wind = 0, scale = 1 } = {}) => {
@@ -644,7 +644,7 @@
           const drag = 0.011 * (vx * Math.sin(angle) - vy * Math.cos(angle));   // turns it to trail behind
           const pull = 0.14 * ((i > 1 ? before[i - 1] : before[i]) + (i < NOTE_JOINTS - 1 ? before[i + 1] : before[i]) - 2 * before[i]);
           const gust = wind * (Math.sin(time / 230 + phase + i * 0.5) + 0.6 * Math.sin(time / 97 + phase * 2 - i * 0.5));
-          speed[i] = (speed[i] + drag + pull + gust - 0.02 * before[i]) * 0.93;
+          speed[i] = (speed[i] + drag + pull + gust - 0.03 * before[i]) * 0.92;
           lean[i] = Math.max(-3, Math.min(3, before[i] + speed[i]));
         }
         const swing = Math.max(...speed.map(Math.abs), ...lean.map((a) => Math.abs(a) / 12));
@@ -685,9 +685,9 @@
   }
 
   // Where the queen's five notes are held, on her 100x100 drawing: x, y, and
-  // how they hang. Each flops over the tip of the crown, outwards, and falls straight down.
-  const NOTE_HOLDS = [[18, 37, -1], [34, 29, -0.7], [50, 24, 0], [66, 29, 0.7], [82, 37, 1]]
-    .map(([x, y, side]) => [x, y, (i) => Math.PI / 2 - side * [0, 1.5, 0.9, 0.35, 0.1, 0, 0][i]]);
+  // how they stand: fanned out behind the crown, with the ends curling outwards a little.
+  const NOTE_HOLDS = [[18, 41, -36], [34, 33, -17], [50, 28, 0], [66, 33, 17], [82, 41, 36]]
+    .map(([x, y, turn]) => [x, y, (i) => (turn * (0.8 + 0.09 * i) - 90) * Math.PI / 180]);
   const wavingQueens = new Set();   // {svg, notes, seen} for every queen on screen
   let lastWave = null;
 
@@ -695,8 +695,10 @@
     const svg = sprite('queen-crown');
     svg.setAttribute('viewBox', '0 0 100 100');
     svg.style.overflow = 'visible';
+    const behind = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+    svg.prepend(behind);
     const notes = NOTE_HOLDS.map((hold) => {
-      const note = clothNote(svg);
+      const note = clothNote(behind);
       note.step(...hold, 16);
       note.draw();
       return note;
@@ -708,8 +710,8 @@
     return svg;
   }
 
-  // Runs while a queen with notes is on screen. Her notes hang still until she
-  // moves; then they drag behind her, and swing until they come to rest.
+  // Runs while a queen with notes is on screen. Her notes stand still until she
+  // moves; then they drag behind her, and sway until they come to rest.
   function waveNotes(now) {
     const ms = Math.min(50, lastWave === null ? 16 : now - lastWave);
     lastWave = now;
@@ -764,7 +766,7 @@
         N: { icon: '🏮', sprite: 'trick-lantern', piece: 'Knight', name: 'Lantern flight', text: 'puffs up and floats to any empty square' },
         B: { icon: '🍺', sprite: 'trick-beer', piece: 'Bishop', name: 'All nighter', text: 'stays up all night and moves twice in one turn. It can take a piece each time, but never the king' },
         R: { icon: '💥', sprite: 'trick-firework', piece: 'Rook', name: 'Firework', text: 'shoots the first enemy in a straight line without moving. Every 2 pieces this rook takes itself fuel it up with a new firework. If it still has one by then, it is OVERFUELED and must fire at once, using up both: a hit enemy dies with a random enemy piece beside it, but a hit piece of your own explodes (9 squares for a rook or better, 4 for the rest) and takes everything there with it, except kings' },
-        Q: { icon: '🧧', sprite: 'trick-redpacket', piece: 'Queen', name: 'Red packet barrage', text: 'wakes up once 5 pieces have died in the game, yours or theirs, and charges again after every 5 more. Fires three red packets side by side in one direction. Each hits the first piece in its way, even your own: pieces worth less than 5 die, rooks and queens can\'t move for two rounds (they still guard squares), and kings are unharmed' },
+        Q: { icon: '🧧', sprite: 'trick-redpacket', piece: 'Queen', name: 'Red packet barrage', text: 'wakes up once 5 pieces have died in the game, yours or theirs, and charges again after every 5 more. Fires three red packets side by side in one direction. Each hits the first piece in its way. Your own pieces block it without getting hurt. Enemy pieces worth less than 5 die, rooks and queens can\'t move for two rounds (they still guard squares), and kings are unharmed' },
         K: { icon: '💰', sprite: 'trick-ingot', piece: 'King', name: 'God of Fortune', text: 'brings one of your dead pawns back to life on an empty square next to the king (not on the first or last row)' },
       },
     },
@@ -1143,8 +1145,9 @@
     return packets;
   }
 
-  const diesToPacket = (p) => !!p && PIECE_VALUE[p.type] < 5;
-  const freezesFromPacket = (p) => !!p && PIECE_VALUE[p.type] >= 5;   // kings have no value, so neither applies
+  // What a red packet from `color` does to the piece it lands on. Your own pieces stop it, unharmed.
+  const diesToPacket = (p, color) => !!p && p.color !== color && PIECE_VALUE[p.type] < 5;
+  const freezesFromPacket = (p, color) => !!p && p.color !== color && PIECE_VALUE[p.type] >= 5;   // kings have no value, so neither applies
 
   // `frozen` on a piece is how many of its owner's turns it still has to sit
   // out. Each turn the owner takes brings it down by one.
@@ -1278,8 +1281,8 @@
       const allCaptured = [];
       for (const { end } of redPackets(bd, from, to)) {
         const i = idx(end.r, end.c), hit = bd[i];
-        if (diesToPacket(hit)) { allCaptured.push(hit); next[i] = null; }
-        else if (freezesFromPacket(hit)) next[i] = { ...hit, frozen: FROZEN_ROUNDS };
+        if (diesToPacket(hit, piece.color)) { allCaptured.push(hit); next[i] = null; }
+        else if (freezesFromPacket(hit, piece.color)) next[i] = { ...hit, frozen: FROZEN_ROUNDS };
       }
       next[idx(from.r, from.c)] = { ...bd[idx(from.r, from.c)], firedAt: deadCount(next) };
       return { next, allCaptured };
@@ -2119,17 +2122,18 @@
       ${packets.map(() => `<g class="hit"><circle class="flash" fill="#fff"/><circle class="ring" fill="none" stroke="#ffd23f"/>
         ${'<use class="coin" href="#coin" x="-13" y="-13" width="26" height="26"/>'.repeat(COINS)}</g>`).join('')}`;
     const [sky, raysEl, glow, queen, front, behind] = ['.sky', '.rays', '.glow', '.queen', '.front', '.behind'].map((s) => svg.querySelector(s));
-    const notes = NOTE_HOLDS.map(() => clothNote(front)), packetEls = [...svg.querySelectorAll('.packet')];
+    const notes = NOTE_HOLDS.map(() => clothNote(behind)), packetEls = [...svg.querySelectorAll('.packet')];
     const hits = [...svg.querySelectorAll('.hit')].map((el) => ({
       flash: el.querySelector('.flash'), ring: el.querySelector('.ring'), coins: [...el.querySelectorAll('.coin')], cash: Array.from({ length: NOTES }, () => clothNote(el, 46, 24)),
     }));
 
+    const shooter = board[idx(from.r, from.c)].color;
     const land = (packet) => {
       packet.landed = true;
       const target = board[idx(packet.square.r, packet.square.c)];
       const el = boardEl.children[idx(packet.square.r, packet.square.c)].querySelector('.piece');
-      if (diesToPacket(target)) el.style.visibility = 'hidden';
-      else if (freezesFromPacket(target)) {
+      if (diesToPacket(target, shooter)) el.style.visibility = 'hidden';
+      else if (freezesFromPacket(target, shooter)) {
         if (el.querySelector('.frozen-mark')) el.querySelector('.frozen-mark').remove();
         drawFrozen(el, FROZEN_ROUNDS);
       }
@@ -2158,7 +2162,7 @@
         const scale = 0.8 * size * (1 + 0.35 * off);
         el.step(x, y, pose, passed, { wind: 0.006 * off, scale });
         el.draw(scale);
-        const home = off > 0.5 && Math.sin(a) < 0 ? behind : front;
+        const home = off > 0.5 && Math.sin(a) > 0 ? front : behind;
         if (el.el.parentNode !== home) home.appendChild(el.el);
       });
 
@@ -2415,7 +2419,7 @@
   }
 
   // Every dead piece scores for the other side, including a pawn that blew
-  // itself up or a piece hit by its own queen's red packets.
+  // itself up or was caught in its own rook's explosion.
   function scoreDead(pieces) {
     for (const p of pieces) (p.color === 'w' ? capturedByBlack : capturedByWhite).push(p.type);
   }
