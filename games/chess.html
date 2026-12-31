@@ -366,6 +366,8 @@
     box-shadow: 0 1px 2px rgba(0,0,0,0.4);
   }
   .frozen-mark .sprite { width: calc(var(--sq) * 0.28); height: calc(var(--sq) * 0.28); }
+  /* The pawn about to blow up, drawn again above the board with its fuse. */
+  .fuse { position: absolute; overflow: visible; pointer-events: none; z-index: 31; }
   .flying-trick {
     position: absolute;
     width: var(--sq);
@@ -479,7 +481,8 @@
 </style>
 </head>
 <body>
-<script src="../chess-pieces.js"></script>
+<!-- Raise the number when chess-pieces.js changes, so nobody is left with an old saved copy. -->
+<script src="../chess-pieces.js?v=2"></script>
 
 <div class="page">
   <a class="back-link" href="../index.html">← Little Games</a>
@@ -605,7 +608,8 @@
   function drawPiece(el, { color, type }) {
     el.classList.add('piece', color === 'w' ? 'white-piece' : 'black-piece');
     el.setAttribute('aria-label', (color === 'w' ? 'white ' : 'black ') + PIECE_NAME[type]);
-    el.appendChild(sprite('piece-' + type));
+    const { pieces } = CHESS_SETS[chessSet];
+    el.appendChild(sprite((pieces && pieces[type]) || 'piece-' + type));
   }
 
   function drawFrozen(el, turns) {
@@ -625,6 +629,7 @@
     classic: { name: 'Classic', tricks: null },
     newyear: {
       name: "New Year's",
+      pieces: { P: 'piece-P-coin' },   // drawings that replace the usual ones
       tricks: {
         P: { icon: '🧨', sprite: 'trick-firecracker', piece: 'Pawn', name: 'Firecracker', uses: 4, text: 'blows itself up with every enemy piece touching it, except the king. Works 4 times per game' },
         N: { icon: '🚀', sprite: 'trick-rocket', piece: 'Knight', name: 'Rocket', text: 'flies to any empty square' },
@@ -1567,6 +1572,61 @@
     makeMove(fromRC, chosen);
   }
 
+  // The firecracker's fuse: a burning rope swings out from behind the pawn,
+  // then the fire races along it until it reaches the pawn. Drawn on a
+  // 100x100 grid over the pawn's square. Returns the drawing, still showing.
+  async function burnFuse(from) {
+    const origin = boardOrigin();
+    const square = boardEl.children[idx(from.r, from.c)];
+    const rect = square.getBoundingClientRect();
+    const piece = board[idx(from.r, from.c)];
+    const side = from.c < 4 ? 1 : -1;   // swing towards the middle, so it never leaves the screen
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 100 100');
+    svg.setAttribute('class', 'fuse piece ' + (piece.color === 'w' ? 'white-piece' : 'black-piece'));
+    Object.assign(svg.style, {
+      left: rect.left - origin.x + 'px', top: rect.top - origin.y + 'px', width: rect.width + 'px', height: rect.height + 'px',
+    });
+    const rope = 'd="M50 66C76 98 106 84 116 54S148 8 178 28" pathLength="1" stroke-dasharray="1 1" fill="none"';
+    svg.innerHTML = `<g transform="translate(50 0) scale(${side} 1) translate(-50 0)"><g class="swing" style="transform-origin: 50px 66px">
+        <path class="rope" ${rope} stroke="#4a3320" stroke-width="12"/><path class="rope" ${rope} stroke="#d9b27c" stroke-width="7"/>
+        <g class="fire"><use href="#flame" x="-22" y="-36" width="44" height="44"/></g></g></g>
+      <g class="pawn" style="transform-origin: 50px 60px"><use href="#piece-P-coin"/></g>`;
+    square.querySelector('.piece').style.visibility = 'hidden';
+    boardEl.appendChild(svg);
+
+    const [swing, fire, pawn] = ['.swing', '.fire', '.pawn'].map((s) => svg.querySelector(s));
+    const ropes = [...svg.querySelectorAll('.rope')];
+    // Where the fire is at each step, from the rope's far end back to the pawn.
+    const length = ropes[0].getTotalLength();
+    const path = Array.from({ length: 21 }, (_, i) => ropes[0].getPointAtLength(length * (1 - i / 20)));
+    const at = (p, scale) => `translate(${p.x}px, ${p.y}px) scale(${scale})`;
+    fire.style.transform = at(path[0], 1);
+
+    await swing.animate(
+      [
+        { transform: 'rotate(150deg) scale(0.2)', offset: 0 },
+        { transform: 'rotate(-28deg) scale(1)', offset: 0.55 },
+        { transform: 'rotate(12deg) scale(1)', offset: 0.8 },
+        { transform: 'rotate(0deg) scale(1)', offset: 1 },
+      ],
+      { duration: 600, easing: 'ease-out', fill: 'forwards' }
+    ).finished;
+
+    const burn = { duration: 420, easing: 'ease-in', fill: 'forwards' };
+    for (const r of ropes) r.animate([{ strokeDashoffset: 0 }, { strokeDashoffset: 1 }], burn);
+    await fire.animate(path.map((p, i) => ({ transform: at(p, (i % 2 ? 1.5 : 1.1) + i * 0.03) })), burn).finished;
+
+    // Lit: the pawn flares up and shakes for a moment.
+    ropes.forEach((r) => r.remove());
+    fire.remove();
+    await pawn.animate(
+      [0, -7, 7, -7, 7, 0].map((x, i) => ({ transform: `translate(${x}px, 0) scale(${1 + i * 0.04})`, filter: `brightness(${1 + i * 0.25})` })),
+      { duration: 170, fill: 'forwards' }
+    ).finished;
+    return svg;
+  }
+
   async function animateTrick(from, to) {
     const pieceElAt = (q) => boardEl.children[idx(q.r, q.c)].querySelector('.piece');
     const explode = async (squares) => {
@@ -1595,6 +1655,8 @@
       return shot;
     };
     if (to.trick === 'P') {
+      const fuse = await burnFuse(from);
+      fuse.remove();
       await explode([from, ...blastVictims(board, from.r, from.c)]);
     } else if (to.trick === 'R') {
       (await shoot('trick-firework', from, to)).remove();

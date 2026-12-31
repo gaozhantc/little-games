@@ -14,6 +14,12 @@
     'piece-P': `<path d="M42 48C42 60 34 65 32 72H68C66 65 58 60 58 48Z" ${body}/><circle cx="50" cy="31" r="16" ${body}/>
       <rect x="35" y="45" width="30" height="9" rx="4.5" ${body}/><path d="M42 28Q44 23 49 22" ${detail}/>${base}`,
 
+    // New Year's pawn: a gold coin for a head.
+    'piece-P-coin': `<path d="M42 48C42 60 34 65 32 72H68C66 65 58 60 58 48Z" ${body}/><rect x="35" y="45" width="30" height="9" rx="4.5" ${body}/>
+      <circle cx="50" cy="28" r="20" fill="#ffc933" stroke="var(--piece-line)" stroke-width="4.5"/>
+      <circle cx="50" cy="28" r="14" fill="#ffdf73" stroke="#c98a10" stroke-width="3"/>
+      <rect x="45" y="23" width="10" height="10" rx="1.5" fill="#a86d12"/><path d="M37 22Q40 16 46 14" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round"/>${base}`,
+
     'piece-R': `<path d="M34 38L31 72H69L66 38Z" ${body}/>
       <path d="M25 14H38V23H44V14H56V23H62V14H75V35Q75 41 69 41H31Q25 41 25 35Z" ${body}/><path d="M50 52V61" ${detail}/>${base}`,
 
@@ -54,6 +60,8 @@
     'trick-tophat': `<path d="M27 14H73L69 72H31Z" fill="#33303f" stroke="#0f0d16" stroke-width="5" stroke-linejoin="round"/>
       <path d="M30 52H70L69 68H31Z" fill="#e02f2f"/><rect x="7" y="70" width="86" height="16" rx="8" fill="#33303f" stroke="#0f0d16" stroke-width="5"/>
       <path d="M38 24L39 42" stroke="#77728c" stroke-width="5" stroke-linecap="round"/>`,
+    flame: `<path d="M50 4C56 24 84 36 80 66C78 86 64 96 50 96C36 96 22 86 20 66C18 48 34 42 36 26C44 32 48 20 50 4Z" fill="#ff7a1e"/>
+      <path d="M50 38C54 50 68 56 66 73C65 86 58 92 50 92C42 92 35 86 34 73C33 60 46 54 50 38Z" fill="#ffe45c"/>`,
     ice: `<path d="M50 6L90 26V72L50 94L10 72V26Z" fill="#9fdcfb" stroke="#1f6fb0" stroke-width="6" stroke-linejoin="round"/>
       <path d="M50 6L90 26L50 47L10 26Z" fill="#e4f7ff" stroke="#1f6fb0" stroke-width="5" stroke-linejoin="round"/><path d="M50 47V92" stroke="#1f6fb0" stroke-width="5"/>
       <path d="M22 44V62" stroke="#fff" stroke-width="6" stroke-linecap="round"/>`,
