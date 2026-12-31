@@ -608,8 +608,11 @@
   function drawPiece(el, { color, type }) {
     el.classList.add('piece', color === 'w' ? 'white-piece' : 'black-piece');
     el.setAttribute('aria-label', (color === 'w' ? 'white ' : 'black ') + PIECE_NAME[type]);
+    // The set's special look is only for a side that has its tricks, so a bot
+    // always plays with the usual pieces.
     const { pieces } = CHESS_SETS[chessSet];
-    el.appendChild(sprite((pieces && pieces[type]) || 'piece-' + type));
+    const special = pieces && tricksLeft && type in tricksLeft[color] && pieces[type];
+    el.appendChild(sprite(special || 'piece-' + type));
   }
 
   function drawFrozen(el, turns) {
@@ -629,7 +632,7 @@
     classic: { name: 'Classic', tricks: null },
     newyear: {
       name: "New Year's",
-      pieces: { P: 'piece-P-coin' },   // drawings that replace the usual ones
+      pieces: { P: 'piece-P-coin' },   // drawings that replace the usual ones, except for a bot
       tricks: {
         P: { icon: '🧨', sprite: 'trick-firecracker', piece: 'Pawn', name: 'Firecracker', uses: 4, text: 'blows itself up with every enemy piece touching it, except the king. Works 4 times per game' },
         N: { icon: '🚀', sprite: 'trick-rocket', piece: 'Knight', name: 'Rocket', text: 'flies to any empty square' },
