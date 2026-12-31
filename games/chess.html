@@ -368,14 +368,6 @@
   .frozen-mark .sprite { width: calc(var(--sq) * 0.28); height: calc(var(--sq) * 0.28); }
   /* A trick's animation, drawn above the board over the piece that uses it. */
   .trick-art { position: absolute; overflow: visible; pointer-events: none; z-index: 31; }
-  .flying-trick {
-    position: absolute;
-    width: var(--sq);
-    height: var(--sq);
-    padding: calc(var(--sq) * 0.12);
-    pointer-events: none;
-    z-index: 34;
-  }
   .trick-bar {
     display: flex;
     align-items: center;
@@ -482,7 +474,7 @@
 </head>
 <body>
 <!-- Raise the number when chess-pieces.js changes, so nobody is left with an old saved copy. -->
-<script src="../chess-pieces.js?v=11"></script>
+<script src="../chess-pieces.js?v=12"></script>
 
 <div class="page">
   <a class="back-link" href="../index.html">← Little Games</a>
@@ -632,7 +624,7 @@
     classic: { name: 'Classic', tricks: null },
     newyear: {
       name: "New Year's",
-      pieces: { P: 'piece-P-coin', N: 'piece-N-lantern', B: 'piece-B-beer', R: 'piece-R-firework' },   // drawings that replace the usual ones, except for a bot
+      pieces: { P: 'piece-P-coin', N: 'piece-N-lantern', B: 'piece-B-beer', R: 'piece-R-firework', Q: 'piece-Q-packet' },   // drawings that replace the usual ones, except for a bot
       tricks: {
         P: { icon: '🧨', sprite: 'trick-firecracker', piece: 'Pawn', name: 'Firecracker', uses: 4, text: 'blows itself up with every enemy piece touching it, except the king. Works 4 times per game' },
         N: { icon: '🏮', sprite: 'trick-lantern', piece: 'Knight', name: 'Lantern flight', text: 'puffs up and floats to any empty square' },
@@ -1887,6 +1879,107 @@
     });
   }
 
+  // Red packet barrage: the whole board goes dark and the queen rises, glowing,
+  // with her bank notes circling her. Three giant red packets appear, pull back
+  // and slam across the board, bursting into gold and money where they land.
+  async function rainPackets(from, to) {
+    const svg = trickArt(from);
+    const dr = to.r - from.r, dc = to.c - from.c, angle = Math.atan2(dr, dc) * 180 / Math.PI + 90;
+    const middle = (q) => [(q.c - from.c) * 100 + 50, (q.r - from.r) * 100 + 50];
+    const FIRE = 1250, COINS = 16, NOTES = 5;
+    const packets = redPackets(board, from, to).map(({ start, end }, i) => {
+      const steps = Math.abs(end.r - start.r) + Math.abs(end.c - start.c), fire = FIRE + i * 110;
+      return { start: middle(start), end: middle(end), square: end, pop: 480 + i * 130, fire, hit: fire + 170 + 38 * steps };
+    });
+    const END = Math.max(...packets.map((p) => p.hit)) + 1250;
+    const tips = [[20.4, 34, -38], [35.6, 24.4, -16], [50, 20.4, 0], [64.4, 24.4, 16], [79.6, 34, 38]];   // where the notes sit on the crown
+    const rays = Array.from({ length: 14 }, (_, i) => `<path d="M0 0L-15 -150L15 -150Z" transform="rotate(${i * 360 / 14})"/>`).join('');
+    svg.innerHTML = `<defs><radialGradient id="glory"><stop offset="0" stop-color="#fff3b0" stop-opacity="0.95"/><stop offset="0.4" stop-color="#ffc52e" stop-opacity="0.6"/><stop offset="1" stop-color="#ff7a1e" stop-opacity="0"/></radialGradient></defs>
+      <rect class="sky" x="${-from.c * 100}" y="${-from.r * 100}" width="800" height="800" fill="#150a2e"/>
+      <g class="rays" fill="#ffc52e">${rays}</g><circle class="glow" cx="50" cy="45" r="130" fill="url(#glory)"/>
+      ${packets.map(() => `<g class="packet"><path class="tail" d="M-34 10Q-30 150 0 210Q30 150 34 10Z" fill="#ff7a1e"/><path class="tail" d="M-20 10Q-16 100 0 150Q16 100 20 10Z" fill="#ffe45c"/><use href="#trick-redpacket" x="-60" y="-60" width="120" height="120"/></g>`).join('')}
+      <g class="behind"></g><g class="queen"><use href="#queen-crown" x="10" y="10" width="80" height="80"/></g><g class="front">${'<use class="note" href="#money" x="-8.9" y="-8.9" width="17.8" height="17.8"/>'.repeat(5)}</g>
+      ${packets.map(() => `<g class="hit"><circle class="flash" fill="#fff"/><circle class="ring" fill="none" stroke="#ffd23f"/>
+        ${'<use class="coin" href="#coin" x="-13" y="-13" width="26" height="26"/>'.repeat(COINS)}${'<use class="cash" href="#money" x="-20" y="-20" width="40" height="40"/>'.repeat(NOTES)}</g>`).join('')}`;
+    const [sky, raysEl, glow, queen, front, behind] = ['.sky', '.rays', '.glow', '.queen', '.front', '.behind'].map((s) => svg.querySelector(s));
+    const notes = [...svg.querySelectorAll('.note')], packetEls = [...svg.querySelectorAll('.packet')];
+    const hits = [...svg.querySelectorAll('.hit')].map((el) => ({
+      flash: el.querySelector('.flash'), ring: el.querySelector('.ring'), coins: [...el.querySelectorAll('.coin')], cash: [...el.querySelectorAll('.cash')],
+    }));
+
+    const land = (packet) => {
+      packet.landed = true;
+      const target = board[idx(packet.square.r, packet.square.c)];
+      const el = boardEl.children[idx(packet.square.r, packet.square.c)].querySelector('.piece');
+      if (diesToPacket(target)) el.style.visibility = 'hidden';
+      else if (freezesFromPacket(target)) {
+        if (el.querySelector('.frozen-mark')) el.querySelector('.frozen-mark').remove();
+        drawFrozen(el, FROZEN_ROUNDS);
+      }
+    };
+
+    await playFrames(END, (ms) => {
+      const over = between(ms, END - 520, END - 60), up = between(ms, 120, 700) * (1 - over);
+      sky.setAttribute('opacity', 0.72 * between(ms, 0, 420) * (1 - over));
+      // The queen rises, floats, and kicks back a little with every shot.
+      const kick = packets.reduce((sum, p) => sum + (ms > p.fire ? 12 * Math.exp(-(ms - p.fire) / 90) : 0), 0);
+      const qx = -dc * kick, qy = -26 * up + 3 * Math.sin(ms / 160) * up - dr * kick, size = 1 + 0.3 * up;
+      const landing = ms > END - 60 ? 0 : 0.05 * Math.sin(ms / 70) * up;
+      queen.setAttribute('transform', `translate(${50 + qx} ${85 + qy}) scale(${size - landing} ${size + landing}) translate(-50 -85)`);
+      glow.setAttribute('opacity', up * (0.8 + 0.2 * Math.sin(ms / 80)));
+      raysEl.setAttribute('transform', `translate(50 ${45 + qy}) rotate(${ms / 22}) scale(${0.3 + 0.9 * up})`);
+      raysEl.setAttribute('opacity', 0.5 * up);
+      // The notes leave the crown, circle her in front and behind, and go back.
+      const off = between(ms, 200, 760) * (1 - over);
+      notes.forEach((el, i) => {
+        const [tx, ty, turn] = tips[i], a = ms / 210 + i * 2 * Math.PI / 5;
+        const cx = 50 + (tx - 50) * size, cy = 85 + (ty - 85) * size;
+        const x = cx + (50 + 82 * Math.cos(a) - cx) * off + qx, y = cy + (38 + 26 * Math.sin(a) - cy) * off + qy;
+        el.setAttribute('transform', `translate(${x} ${y}) rotate(${turn + 25 * Math.sin(ms / 120 + i) * off}) scale(${size * (1 + 0.35 * off)})`);
+        const home = off > 0.5 && Math.sin(a) > 0 ? front : behind;
+        if (el.parentNode !== home) home.appendChild(el);
+      });
+
+      let shake = 0;
+      packets.forEach((p, i) => {
+        const el = packetEls[i], { coins, cash, flash, ring } = hits[i];
+        const grown = between(ms, p.pop, p.pop + 260), pop = grown + 0.25 * Math.sin(Math.PI * between(ms, p.pop + 80, p.pop + 380));
+        const back = 34 * between(ms, p.fire - 260, p.fire), go = Math.max(0, Math.min(1, (ms - p.fire) / (p.hit - p.fire))) ** 1.6;
+        const [x, y] = [0, 1].map((k) => { const s = p.start[k] - (k ? dr : dc) * back; return s + (p.end[k] - s) * go; });
+        const wobble = ms < p.fire ? 7 * Math.sin(ms / 60 + i) : 0, stretch = go > 0 ? 0.25 * Math.min(1, go * 4) : 0;
+        el.setAttribute('transform', `translate(${x} ${y}) rotate(${angle + wobble}) scale(${pop * (1 - stretch * 0.6)} ${pop * (1 + stretch)})`);
+        el.setAttribute('opacity', ms > p.pop && ms < p.hit ? 1 : 0);
+        for (const tail of el.querySelectorAll('.tail')) { tail.setAttribute('opacity', go > 0 ? 0.9 : 0); tail.setAttribute('transform', `scale(1 ${Math.min(1, go * 2.5) * (1 + 0.15 * Math.sin(ms / 13))})`); }
+
+        const since = ms - p.hit;
+        if (since >= 0 && !p.landed) land(p);
+        if (since > 0) shake += 9 * Math.exp(-since / 110) * Math.sin(since / 14);
+        const [ex, ey] = p.end, at = `translate(${ex} ${ey})`;
+        flash.setAttribute('transform', at);
+        flash.setAttribute('r', 30 + 55 * between(since, 0, 140));
+        flash.setAttribute('opacity', since >= 0 ? 1 - between(since, 40, 240) : 0);
+        ring.setAttribute('transform', at);
+        ring.setAttribute('r', 20 + 130 * (1 - Math.exp(-Math.max(0, since) / 160)));
+        ring.setAttribute('stroke-width', 16 * (1 - between(since, 0, 460)));
+        ring.setAttribute('opacity', since >= 0 ? 1 - between(since, 120, 460) : 0);
+        // Gold flies up and falls down; the money flutters after it.
+        const s = Math.max(0, since) / 1000, fade = since >= 0 ? 1 - between(since, 620, 1000) : 0;
+        coins.forEach((coin, k) => {
+          const a = (k / COINS) * 2 * Math.PI + i, v = 170 + 90 * ((k * 7) % 5) / 4;
+          coin.setAttribute('transform', `translate(${ex + Math.cos(a) * v * s} ${ey + (Math.sin(a) * v - 150) * s + 420 * s * s}) scale(${Math.max(0.15, Math.abs(Math.cos(ms / 70 + k)))} 1)`);
+          coin.setAttribute('opacity', fade);
+        });
+        cash.forEach((bill, k) => {
+          const side = k - (NOTES - 1) / 2;
+          bill.setAttribute('transform', `translate(${ex + side * 85 * Math.sqrt(s) + 12 * Math.sin(ms / 110 + k)} ${ey - 190 * s + 190 * s * s - 14 * Math.abs(side)}) rotate(${side * 35 + 40 * Math.sin(ms / 130 + k * 2)}) scale(${0.6 + 0.4 * Math.cos(ms / 90 + k)} 1)`);
+          bill.setAttribute('opacity', fade);
+        });
+      });
+      boardEl.style.transform = Math.abs(shake) > 0.2 ? `translate(${(shake * 0.6).toFixed(1)}px, ${(shake * 0.4).toFixed(1)}px)` : '';
+    });
+    boardEl.style.transform = '';
+  }
+
   // God of Fortune: the hat lands on the king, he throws gold into the air,
   // and the pawn climbs out of the pile where it comes down.
   async function throwFortune(from, to) {
@@ -1999,24 +2092,6 @@
       }
       await wait(500);
     };
-    // Flies a drawing from one square to another and leaves it there.
-    const shoot = async (icon, a, b) => {
-      const origin = boardOrigin();
-      const corner = (q) => {
-        const rect = boardEl.children[idx(q.r, q.c)].getBoundingClientRect();
-        return [rect.left - origin.x, rect.top - origin.y];
-      };
-      const [x, y] = corner(a), [tx, ty] = corner(b);
-      const shot = sprite(icon, 'flying-trick');
-      shot.style.left = x + 'px';
-      shot.style.top = y + 'px';
-      boardEl.appendChild(shot);
-      await shot.animate(
-        [{ transform: 'scale(0.5)' }, { transform: `translate(${tx - x}px, ${ty - y}px) scale(1.2)` }],
-        { duration: icon === 'trick-redpacket' ? 550 : 350, easing: 'ease-in', fill: 'forwards' }
-      ).finished;
-      return shot;
-    };
     if (to.trick === 'P') {
       const fuse = await burnFuse(from);
       fuse.remove();
@@ -2028,18 +2103,7 @@
     } else if (to.trick === 'R') {
       await launchFirework(from, to);
     } else if (to.trick === 'Q') {
-      const packets = redPackets(board, from, to);
-      const shots = await Promise.all(packets.map((q) => shoot('trick-redpacket', q.start, q.end)));
-      shots.forEach((el) => el.remove());
-      const ends = packets.map((q) => q.end);
-      for (const q of ends) {
-        if (freezesFromPacket(board[idx(q.r, q.c)])) {
-          const el = pieceElAt(q);
-          if (el.querySelector('.frozen-mark')) el.querySelector('.frozen-mark').remove();
-          drawFrozen(el, FROZEN_ROUNDS);
-        }
-      }
-      await explode(ends.filter((q) => diesToPacket(board[idx(q.r, q.c)])));
+      await rainPackets(from, to);
     } else {
       await staggerOver(to.via, to, true);
     }
