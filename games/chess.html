@@ -482,7 +482,7 @@
 </head>
 <body>
 <!-- Raise the number when chess-pieces.js changes, so nobody is left with an old saved copy. -->
-<script src="../chess-pieces.js?v=3"></script>
+<script src="../chess-pieces.js?v=4"></script>
 
 <div class="page">
   <a class="back-link" href="../index.html">← Little Games</a>
@@ -632,10 +632,10 @@
     classic: { name: 'Classic', tricks: null },
     newyear: {
       name: "New Year's",
-      pieces: { P: 'piece-P-coin' },   // drawings that replace the usual ones, except for a bot
+      pieces: { P: 'piece-P-coin', N: 'piece-N-lantern' },   // drawings that replace the usual ones, except for a bot
       tricks: {
         P: { icon: '🧨', sprite: 'trick-firecracker', piece: 'Pawn', name: 'Firecracker', uses: 4, text: 'blows itself up with every enemy piece touching it, except the king. Works 4 times per game' },
-        N: { icon: '🏮', sprite: 'trick-lantern', piece: 'Knight', name: 'Lantern flight', text: 'floats on a lantern to any empty square' },
+        N: { icon: '🏮', sprite: 'trick-lantern', piece: 'Knight', name: 'Lantern flight', text: 'puffs up and floats to any empty square' },
         B: { icon: '🥂', sprite: 'trick-cheers', piece: 'Bishop', name: 'Cheers', text: 'swaps places with another of your pieces' },
         R: { icon: '💥', sprite: 'trick-firework', piece: 'Rook', name: 'Firework', text: 'shoots the first enemy in a straight line without moving' },
         Q: { icon: '🧧', sprite: 'trick-redpacket', piece: 'Queen', name: 'Red packet barrage', text: 'wakes up once 5 pieces have died in the game, yours or theirs. Fires three red packets side by side in one direction. Each hits the first piece in its way, even your own: pieces worth less than 5 die, rooks and queens can\'t move for two rounds (they still guard squares), and kings are unharmed' },
@@ -1648,43 +1648,40 @@
     return x * x * (3 - 2 * x);
   }
 
-  // Lantern flight: a glowing lantern sinks down to the knight, lifts it off,
-  // sways across the board, sets it down and floats away.
+  // Lantern flight: the lantern horse puffs up, the light inside it gets
+  // brighter, and it floats over to its new square and settles down again.
   async function flyLantern(from, to) {
     const svg = trickArt(from);
     const dx = (to.c - from.c) * 100, dy = (to.r - from.r) * 100;
-    svg.innerHTML = `<ellipse class="shadow" rx="30" ry="9" fill="#000"/>
+    svg.innerHTML = `<defs><radialGradient id="lantern-glow"><stop offset="0.25" stop-color="#ffc23a" stop-opacity="0.95"/><stop offset="1" stop-color="#ffc23a" stop-opacity="0"/></radialGradient></defs>
+      <ellipse class="shadow" rx="30" ry="9" fill="#000"/>
       <g class="embers">${'<circle r="4" fill="#ffd23f"/>'.repeat(9)}</g>
-      <g class="ride"><g class="lantern"><circle class="glow" cx="50" cy="-52" r="78" fill="#ffb43a"/>
-        <path d="M50 -4L32 30M50 -4L64 26" stroke="#8a5a0b" stroke-width="3.5" stroke-linecap="round" class="strings"/>
-        <use href="#trick-lantern" x="-5" y="-112" width="110" height="110"/></g>
-        <g class="rider"><use href="#piece-N" x="5" y="5" width="90" height="90"/></g></g>`;
-    const [shadow, ride, lantern, glow, strings, rider] = ['.shadow', '.ride', '.lantern', '.glow', '.strings', '.rider'].map((s) => svg.querySelector(s));
+      <g class="ride"><circle class="glow" cx="53" cy="58" r="85" fill="url(#lantern-glow)"/><g class="horse"><use href="#piece-N-lantern" x="10" y="10" width="80" height="80"/></g></g>`;
+    const [shadow, ride, glow, horse] = ['.shadow', '.ride', '.glow', '.horse'].map((s) => svg.querySelector(s));
     const embers = [...svg.querySelectorAll('.embers circle')];
-    const ARRIVE = 420, FLY = 850 + 90 * Math.hypot(dx, dy) / 100, LAND = ARRIVE + FLY, LEAVE = 420;
+    const PUFF = 520, FLY = 850 + 90 * Math.hypot(dx, dy) / 100, LAND = PUFF + FLY, SETTLE = 380;
     const place = (ms) => {
-      const go = between(ms, ARRIVE + 120, LAND - 120);
-      const lift = 45 * between(ms, ARRIVE, ARRIVE + 260) * (1 - between(ms, LAND - 260, LAND));
+      const go = between(ms, PUFF + 120, LAND - 120);
+      const lift = 45 * between(ms, PUFF - 60, PUFF + 260) * (1 - between(ms, LAND - 260, LAND));
       return { x: dx * go, y: dy * go, lift };
     };
-    await playFrames(LAND + LEAVE, (ms) => {
+    await playFrames(LAND + SETTLE, (ms) => {
       const { x, y, lift } = place(ms);
-      const sway = Math.sin((ms - ARRIVE) / 170) * 9 * Math.min(1, lift / 30);
-      const arriving = 1 - between(ms, 0, ARRIVE), leaving = between(ms, LAND, LAND + LEAVE);
-      ride.setAttribute('transform', `translate(${x} ${y - lift}) rotate(${sway} 50 -110)`);
-      // It comes from above and leaves the same way, without the knight.
-      lantern.setAttribute('transform', `translate(${20 * leaving} ${-130 * arriving - 170 * leaving})`);
-      lantern.setAttribute('opacity', Math.min(1 - arriving, 1 - leaving));
-      strings.setAttribute('opacity', ms > ARRIVE - 60 && ms < LAND ? 1 : 0);
-      glow.setAttribute('opacity', 0.3 + 0.1 * Math.sin(ms / 90));
+      const sway = Math.sin((ms - PUFF) / 170) * 9 * Math.min(1, lift / 30);
+      ride.setAttribute('transform', `translate(${x} ${y - lift}) rotate(${sway} 50 -10)`);
+      // It fills up in two breaths, bobs a little in the air, and lets the air out at the end.
+      const full = (0.45 * between(ms, 0, 200) + 0.55 * between(ms, 260, PUFF)) * (1 - between(ms, LAND, LAND + SETTLE));
+      const wobble = 0.03 * Math.sin(ms / 110) * full;
       const squash = Math.sin(Math.PI * between(ms, LAND, LAND + 200)) * 0.14;
-      rider.setAttribute('transform', `translate(50 95) scale(${1 + squash} ${1 - squash}) translate(-50 -95)`);
-      shadow.setAttribute('transform', `translate(${50 + x} ${92 + y}) scale(${1 - lift / 110})`);
+      horse.setAttribute('transform', `translate(50 85) scale(${1 + 0.32 * full + wobble + squash} ${1 + 0.26 * full - wobble - squash}) translate(-50 -85)`);
+      svg.style.setProperty('--lantern-light', 0.8 + 0.2 * full);
+      glow.setAttribute('opacity', full * (0.85 + 0.15 * Math.sin(ms / 90)));
+      shadow.setAttribute('transform', `translate(${50 + x} ${88 + y}) scale(${1 - lift / 110})`);
       shadow.setAttribute('opacity', 0.28 * Math.min(1, lift / 12));
       embers.forEach((el, i) => {
         const age = (ms / 700 + i / embers.length) % 1, born = ms - age * 700, p = place(born);
-        el.setAttribute('transform', `translate(${50 + p.x + 24 * Math.sin(i * 2.4 + age * 4)} ${p.y - p.lift - 10 + 55 * age}) scale(${1 - age})`);
-        el.setAttribute('opacity', born > ARRIVE && born < LAND - 100 ? 1 : 0);
+        el.setAttribute('transform', `translate(${50 + p.x + 24 * Math.sin(i * 2.4 + age * 4)} ${p.y - p.lift + 85 + 45 * age}) scale(${1 - age})`);
+        el.setAttribute('opacity', born > PUFF && born < LAND - 100 ? 1 : 0);
       });
     });
   }
