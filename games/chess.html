@@ -482,7 +482,7 @@
 </head>
 <body>
 <!-- Raise the number when chess-pieces.js changes, so nobody is left with an old saved copy. -->
-<script src="../chess-pieces.js?v=7"></script>
+<script src="../chess-pieces.js?v=8"></script>
 
 <div class="page">
   <a class="back-link" href="../index.html">← Little Games</a>
@@ -1686,6 +1686,93 @@
     });
   }
 
+  // Firework: the fuse burns down, the rook's tip blasts off, curves over to
+  // the enemy piece and bursts there. Then the rook grows a new tip.
+  async function launchFirework(from, to) {
+    const svg = trickArt(from);
+    const dx = (to.c - from.c) * 100, dy = (to.r - from.r) * 100;
+    const COLOURS = ['#ff3b4e', '#ffd23f', '#35e08a', '#4cc9ff', '#e06bff'];
+    // One big burst with three rings, then three little ones around it.
+    const bursts = [
+      { x: 0, y: 0, at: 0, size: 135, n: 24, colour: 0 }, { x: 0, y: 0, at: 40, size: 92, n: 18, colour: 1 }, { x: 0, y: 0, at: 80, size: 50, n: 12, colour: 3 },
+      { x: -75, y: -55, at: 260, size: 48, n: 12, colour: 2 }, { x: 80, y: -35, at: 370, size: 48, n: 12, colour: 4 }, { x: 5, y: 70, at: 470, size: 44, n: 12, colour: 3 },
+    ];
+    svg.innerHTML = `<defs><radialGradient id="night"><stop offset="0.3" stop-color="#14123a" stop-opacity="0.85"/><stop offset="1" stop-color="#14123a" stop-opacity="0"/></radialGradient></defs>
+      <circle class="sky" r="190" fill="url(#night)"/>
+      <g class="rook"><g transform="translate(10 10) scale(0.8)"><path class="fuse" d="M18 52C17 62 24 68 35 63" fill="none" stroke="var(--piece-line)" stroke-width="4.5" stroke-linecap="round"/>
+        <use href="#rook-tube" width="100" height="100"/><g class="new-tip"><use href="#rook-tip" width="100" height="100"/></g><g class="spark"><use href="#rook-spark" x="-18" y="-47" width="100" height="100"/></g></g></g>
+      ${'<circle class="puff" r="13" fill="#fff"/>'.repeat(8)}${'<circle class="trail" r="5"/>'.repeat(16)}
+      <g class="rocket"><g class="jet"><use href="#flame" x="-13" y="6" width="26" height="42" transform="rotate(180 0 27)"/></g><use href="#rook-tip" x="-40" y="-17" width="80" height="80"/></g>
+      <circle class="flash" fill="#fff"/>
+      ${bursts.map((b) => `<g class="burst" transform="translate(${50 + dx + b.x} ${50 + dy + b.y})" stroke="${COLOURS[b.colour]}" fill="none" stroke-linecap="round">${'<path/>'.repeat(b.n)}</g>`).join('')}`;
+    const [sky, rook, fuse, newTip, spark, rocket, jet, flash] = ['.sky', '.rook', '.fuse', '.new-tip', '.spark', '.rocket', '.jet', '.flash'].map((s) => svg.querySelector(s));
+    const puffs = [...svg.querySelectorAll('.puff')], trail = [...svg.querySelectorAll('.trail')], burstEls = [...svg.querySelectorAll('.burst')];
+    const target = boardEl.children[idx(to.r, to.c)].querySelector('.piece');
+
+    // The way there: straight up the board, or up first and then over.
+    const start = [50, 27], end = [50 + dx, 50 + dy];
+    const bend = dx === 0 && dy < 0 ? [[50, 27 + (dy + 23) / 3], [50, 27 + 2 * (dy + 23) / 3]]
+      : dx === 0 ? [[50, -130], [160, dy - 60]]
+      : [[50, -110], [50 + dx * 0.75, -75]];
+    const point = (t) => [0, 1].map((k) => (1 - t) ** 3 * start[k] + 3 * (1 - t) ** 2 * t * bend[0][k] + 3 * (1 - t) * t * t * bend[1][k] + t ** 3 * end[k]);
+    const BURN = 520, FLY = 480 + 60 * Math.hypot(dx, dy) / 100, HIT = BURN + FLY, END = HIT + 1250;
+    const along = (ms) => Math.max(0, Math.min(1, (ms - BURN) / FLY)) ** 1.5;   // slow off the mark, then fast
+    const fuseLength = fuse.getTotalLength();
+    fuse.setAttribute('stroke-dasharray', `${fuseLength} ${fuseLength}`);
+
+    await playFrames(END, (ms) => {
+      const burnt = Math.min(1, ms / BURN), flying = ms >= BURN && ms < HIT, sinceLaunch = ms - BURN, sinceHit = ms - HIT;
+      // The rook: the spark runs along the fuse, it shakes, then the kick of the launch.
+      const at = fuse.getPointAtLength(fuseLength * burnt);
+      fuse.setAttribute('stroke-dashoffset', -fuseLength * burnt);
+      fuse.setAttribute('opacity', burnt < 1 ? 1 : between(ms, HIT + 450, HIT + 750));
+      if (sinceHit > 0) fuse.setAttribute('stroke-dashoffset', 0);
+      const relit = between(ms, HIT + 500, HIT + 800), here = sinceHit > 0 ? fuse.getPointAtLength(0) : at;
+      spark.setAttribute('transform', `translate(${here.x} ${here.y - (sinceHit > 0 ? 5 : 5 * (1 - burnt))}) rotate(${sinceHit > 0 ? 0 : ms / 3}) scale(${burnt < 1 ? 1 + 0.2 * Math.sin(ms / 25) : relit})`);
+      const shake = burnt < 1 ? 3 * between(ms, BURN * 0.45, BURN) * Math.sin(ms / 11) : 0;
+      const kick = sinceLaunch > 0 ? 0.16 * Math.exp(-sinceLaunch / 110) * Math.cos(sinceLaunch / 45) : 0;
+      rook.setAttribute('transform', `translate(${50 + shake} 85) scale(${1 + kick} ${1 - kick}) translate(-50 -85)`);
+      const grown = between(ms, HIT + 420, HIT + 640) + 0.2 * Math.sin(Math.PI * between(ms, HIT + 520, HIT + 800));
+      newTip.setAttribute('transform', `translate(50 34) scale(${burnt < 1 ? 1 : grown}) translate(-50 -34)`);
+
+      // The rocket, pointing the way it flies.
+      const t = along(ms), [x, y] = point(t), [ax, ay] = point(Math.max(0, t - 0.01)), [bx, by] = point(Math.min(1, t + 0.01));
+      rocket.setAttribute('transform', `translate(${x} ${y}) rotate(${Math.atan2(by - ay, bx - ax) * 180 / Math.PI + 90})`);
+      rocket.setAttribute('opacity', flying ? 1 : 0);
+      jet.setAttribute('transform', `scale(1 ${1 + 0.25 * Math.sin(ms / 14)})`);
+      puffs.forEach((el, i) => {
+        const age = Math.max(0, Math.min(1, sinceLaunch / 520)), side = (i - 3.5) / 3.5;
+        el.setAttribute('transform', `translate(${50 + side * 60 * Math.sqrt(age)} ${38 + 12 * Math.cos(i * 2) - 14 * age}) scale(${0.5 + age})`);
+        el.setAttribute('opacity', sinceLaunch > 0 ? 0.8 * (1 - age) : 0);
+      });
+      trail.forEach((el, i) => {
+        const age = (ms / 380 + i / trail.length) % 1, born = ms - age * 380, [px, py] = point(along(born));
+        el.setAttribute('transform', `translate(${px + 16 * age * Math.sin(i * 2.4)} ${py + 16 * age * Math.cos(i * 2.4) + 14 * age}) scale(${1.1 - age})`);
+        el.setAttribute('fill', i % 2 ? '#ffd23f' : '#ff7a1e');
+        el.setAttribute('opacity', born > BURN + 30 && born < HIT ? 1 : 0);
+      });
+
+      // The hit. The sky goes dark around it so the colours stand out.
+      if (sinceHit >= 0) target.style.visibility = 'hidden';
+      sky.setAttribute('transform', `translate(${end[0]} ${end[1]})`);
+      sky.setAttribute('opacity', between(ms, HIT - 160, HIT + 60) * (1 - between(ms, END - 380, END)));
+      flash.setAttribute('transform', `translate(${end[0]} ${end[1]})`);
+      flash.setAttribute('r', 20 + 45 * between(ms, HIT, HIT + 130));
+      flash.setAttribute('opacity', sinceHit >= 0 ? 1 - between(ms, HIT + 30, HIT + 220) : 0);
+      burstEls.forEach((el, b) => {
+        const { at: delay, size, n } = bursts[b], age = (sinceHit - delay) / 760;
+        el.setAttribute('opacity', age > 0 && age < 1 ? 1 - between(age, 0.6, 1) : 0);
+        if (age <= 0 || age >= 1) return;
+        const reach = 1 - Math.exp(-5 * age), tail = 1 - Math.exp(-5 * Math.max(0, age - 0.13));
+        el.setAttribute('stroke-width', size / 16 * (1 - 0.6 * age));
+        [...el.children].forEach((ray, i) => {
+          const a = (i / n) * 2 * Math.PI + b, r = size * (i % 2 ? 1 : 0.86), drop = size * 0.22 * age * age;
+          ray.setAttribute('d', `M${Math.cos(a) * r * tail} ${Math.sin(a) * r * tail + drop * 0.6}L${Math.cos(a) * r * reach} ${Math.sin(a) * r * reach + drop}`);
+        });
+      });
+    });
+  }
+
   // God of Fortune: the hat lands on the king, he throws gold into the air,
   // and the pawn climbs out of the pile where it comes down.
   async function throwFortune(from, to) {
@@ -1825,8 +1912,7 @@
     } else if (to.trick === 'K') {
       await throwFortune(from, to);
     } else if (to.trick === 'R') {
-      (await shoot('trick-firework', from, to)).remove();
-      await explode([to]);
+      await launchFirework(from, to);
     } else if (to.trick === 'Q') {
       const packets = redPackets(board, from, to);
       const shots = await Promise.all(packets.map((q) => shoot('trick-redpacket', q.start, q.end)));
