@@ -349,6 +349,13 @@
     color: #7a1fa0;
     text-shadow: 0 0 4px #fff, 0 0 4px #fff;
   }
+  .trick-mark.aim { z-index: 3; }   /* arrows stay readable on top of a piece */
+  .sq.overfueled { z-index: 3; }
+  .sq.overfueled .piece { animation: overfuel 0.16s linear infinite; }
+  @keyframes overfuel {
+    0%, 100% { transform: scale(1.25) rotate(-4deg); filter: drop-shadow(0 0 5px #ff3b1e); }
+    50%      { transform: scale(1.32) rotate(4deg); filter: drop-shadow(0 0 14px #ffb01e); }
+  }
   /* How many more turns an immobilised piece has to sit out. */
   .frozen-mark {
     position: absolute;
@@ -474,7 +481,7 @@
 </head>
 <body>
 <!-- Raise the number when chess-pieces.js changes, so nobody is left with an old saved copy. -->
-<script src="../chess-pieces.js?v=12"></script>
+<script src="../chess-pieces.js?v=13"></script>
 
 <div class="page">
   <a class="back-link" href="../index.html">← Little Games</a>
@@ -604,7 +611,109 @@
     // always plays with the usual pieces.
     const { pieces } = CHESS_SETS[chessSet];
     const special = pieces && tricksLeft && type in tricksLeft[color] && pieces[type];
-    el.appendChild(sprite(special || 'piece-' + type));
+    el.appendChild(special === 'queen-crown' ? queenSprite() : sprite(special || 'piece-' + type));
+  }
+
+  // A bank note that moves like cloth: a chain of joints that keep their speed,
+  // fall, get blown about and stay a fixed distance apart, with a rippling sheet
+  // drawn along it. The first joint is held at (x, y); `angle` is the way the
+  // note would point if nothing moved it, and `stiff` how hard it tries to.
+  const NOTE_JOINTS = 7;
+  function clothNote(parent, length = 29, width = 15) {
+    const el = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+    el.setAttribute('class', 'note');
+    el.innerHTML = '<path class="sheet" fill="#46c46b" stroke="var(--piece-line, #2b2420)" stroke-width="3" stroke-linejoin="round"/><path class="fold" fill="#0b5c2b" opacity="0.35"/><circle fill="#fff3b0"/>';
+    parent.appendChild(el);
+    const [sheet, fold, seal] = el.children;
+    const phase = Math.random() * 6;
+    let joints = null, time = 0;
+    const step = (x, y, angle, ms, { stiff = 0.09, wind = 0.16, gravity = 0.1, scale = 1 } = {}) => {
+      const gap = length * scale / (NOTE_JOINTS - 1), ux = Math.cos(angle), uy = Math.sin(angle);
+      if (!joints) joints = Array.from({ length: NOTE_JOINTS }, (_, i) => ({ x: x + ux * gap * i, y: y + uy * gap * i, ox: x + ux * gap * i, oy: y + uy * gap * i }));
+      const rounds = Math.max(1, Math.min(4, Math.round(ms / 16)));
+      const [hx, hy] = [joints[0].x, joints[0].y];
+      for (let round = 1; round <= rounds; round++) {
+        time += ms / rounds;
+        joints.forEach((p, i) => {
+          if (!i) return;
+          const gust = wind * scale * (Math.sin(time / 230 + phase + i * 0.7) + 0.6 * Math.sin(time / 97 + phase * 2 - i));
+          const vx = (p.x - p.ox) * 0.92, vy = (p.y - p.oy) * 0.92, hold = stiff * (1 - i / (NOTE_JOINTS + 1));
+          p.ox = p.x; p.oy = p.y;
+          p.x += vx - uy * gust + (x + ux * gap * i - p.x) * hold;
+          p.y += vy + ux * gust + gravity * scale + (y + uy * gap * i - p.y) * hold;
+        });
+        joints[0].x = hx + (x - hx) * round / rounds; joints[0].y = hy + (y - hy) * round / rounds;
+        for (let pass = 0; pass < 5; pass++) {
+          for (let i = 1; i < NOTE_JOINTS; i++) {
+            const a = joints[i - 1], b = joints[i], dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1, k = (d - gap) / d;
+            if (i === 1) { b.x -= dx * k; b.y -= dy * k; }
+            else { a.x += dx * k / 2; a.y += dy * k / 2; b.x -= dx * k / 2; b.y -= dy * k / 2; }
+          }
+        }
+      }
+    };
+    const draw = (scale = 1) => {
+      const ripple = (i) => Math.sin(time / 170 + phase - i * 1.1);
+      const sides = joints.map((p, i) => {
+        const a = joints[Math.max(0, i - 1)], b = joints[Math.min(NOTE_JOINTS - 1, i + 1)], d = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+        const half = width * scale / 2 * (1 - 0.13 * (1 + ripple(i)) * Math.min(1, i / 2)), nx = -(b.y - a.y) / d * half, ny = (b.x - a.x) / d * half;
+        return [[p.x + nx, p.y + ny], [p.x - nx, p.y - ny]];
+      });
+      const at = ([px, py]) => px.toFixed(1) + ' ' + py.toFixed(1);
+      // Rounded through the joints, so it bends and never kinks.
+      const curve = (pts) => pts.slice(1, -1).map((p, i) => `Q${at(p)} ${at([(p[0] + pts[i + 2][0]) / 2, (p[1] + pts[i + 2][1]) / 2])}`).join('') + 'L' + at(pts[pts.length - 1]);
+      const left = sides.map((s) => s[0]), right = sides.map((s) => s[1]).reverse();
+      sheet.setAttribute('d', `M${at(left[0])}${curve(left)}L${at(right[0])}${curve(right)}Z`);
+      fold.setAttribute('d', sides.slice(1).map((s, i) => (ripple(i) > 0.35 ? `M${at(sides[i][0])}L${at(s[0])}L${at(s[1])}L${at(sides[i][1])}Z` : '')).join(''));
+      const middle = joints[(NOTE_JOINTS - 1) / 2];
+      seal.setAttribute('cx', middle.x); seal.setAttribute('cy', middle.y); seal.setAttribute('r', width * scale * 0.24);
+    };
+    // Keeps the note where it is in the world when its drawing has moved.
+    const shift = (dx, dy) => joints && joints.forEach((p) => { p.x -= dx; p.y -= dy; p.ox -= dx; p.oy -= dy; });
+    return { el, step, draw, shift };
+  }
+
+  // Where the queen's five notes are held, on her 100x100 drawing: x, y, and the way they point.
+  const NOTE_HOLDS = [[18, 40, -40], [34, 32, -17], [50, 27, 0], [66, 32, 17], [82, 40, 40]].map(([x, y, turn]) => [x, y, (turn - 90) * Math.PI / 180]);
+  const wavingQueens = new Set();   // {svg, notes, seen} for every queen on screen
+  let lastWave = null;
+
+  function queenSprite() {
+    const svg = sprite('queen-crown');
+    svg.setAttribute('viewBox', '0 0 100 100');
+    svg.style.overflow = 'visible';
+    const behind = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+    svg.prepend(behind);
+    const notes = NOTE_HOLDS.map((hold) => {
+      const note = clothNote(behind);
+      for (let i = 0; i < 20; i++) note.step(...hold, 16);   // already waving when it appears
+      note.draw();
+      return note;
+    });
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      wavingQueens.add({ svg, notes, seen: null });
+      if (wavingQueens.size === 1) { lastWave = null; requestAnimationFrame(waveNotes); }
+    }
+    return svg;
+  }
+
+  // Runs while a queen with notes is on screen. When she moves, her notes drag behind.
+  function waveNotes(now) {
+    const ms = Math.min(50, lastWave === null ? 16 : now - lastWave);
+    lastWave = now;
+    const home = boardEl.getBoundingClientRect();
+    for (const queen of wavingQueens) {
+      if (!queen.svg.isConnected) { wavingQueens.delete(queen); continue; }
+      const rect = queen.svg.getBoundingClientRect(), unit = 100 / (rect.width || 100);
+      const place = [rect.left - home.left, rect.top - home.top];
+      if (queen.seen) {
+        const [dx, dy] = [0, 1].map((k) => Math.max(-60, Math.min(60, (place[k] - queen.seen[k]) * unit)));
+        for (const note of queen.notes) note.shift(dx, dy);
+      }
+      queen.seen = place;
+      queen.notes.forEach((note, i) => { note.step(...NOTE_HOLDS[i], ms); note.draw(); });
+    }
+    if (wavingQueens.size) requestAnimationFrame(waveNotes);
   }
 
   function drawFrozen(el, turns) {
@@ -617,20 +726,20 @@
 
   // Chess sets. A set with `tricks` gives every kind of piece one special
   // move, which every piece can use once per game in place of a normal move
-  // (pawns share `uses` between them).
+  // (pawns share `uses` between them; rooks and queens can earn theirs again).
   // Bots only play normal chess: they get no tricks and don't expect yours.
   // What each trick does is in trickMoves() and simulateMove().
   const CHESS_SETS = {
     classic: { name: 'Classic', tricks: null },
     newyear: {
       name: "New Year's",
-      pieces: { P: 'piece-P-coin', N: 'piece-N-lantern', B: 'piece-B-beer', R: 'piece-R-firework', Q: 'piece-Q-packet' },   // drawings that replace the usual ones, except for a bot
+      pieces: { P: 'piece-P-coin', N: 'piece-N-lantern', B: 'piece-B-beer', R: 'piece-R-firework', Q: 'queen-crown' },   // drawings that replace the usual ones, except for a bot
       tricks: {
         P: { icon: '🧨', sprite: 'trick-firecracker', piece: 'Pawn', name: 'Firecracker', uses: 4, text: 'blows itself up with every enemy piece touching it, except the king. Works 4 times per game' },
         N: { icon: '🏮', sprite: 'trick-lantern', piece: 'Knight', name: 'Lantern flight', text: 'puffs up and floats to any empty square' },
         B: { icon: '🍺', sprite: 'trick-beer', piece: 'Bishop', name: 'All nighter', text: 'stays up all night and moves twice in one turn. It can take a piece each time, but never the king' },
-        R: { icon: '💥', sprite: 'trick-firework', piece: 'Rook', name: 'Firework', text: 'shoots the first enemy in a straight line without moving' },
-        Q: { icon: '🧧', sprite: 'trick-redpacket', piece: 'Queen', name: 'Red packet barrage', text: 'wakes up once 5 pieces have died in the game, yours or theirs. Fires three red packets side by side in one direction. Each hits the first piece in its way, even your own: pieces worth less than 5 die, rooks and queens can\'t move for two rounds (they still guard squares), and kings are unharmed' },
+        R: { icon: '💥', sprite: 'trick-firework', piece: 'Rook', name: 'Firework', text: 'shoots the first enemy in a straight line without moving. Every 2 pieces this rook takes itself fuel it up with a new firework. If it still has one by then, it is OVERFUELED and must fire at once, using up both: a hit enemy dies with a random enemy piece beside it, but a hit piece of your own explodes (9 squares for a rook or better, 4 for the rest) and takes everything there with it, except kings' },
+        Q: { icon: '🧧', sprite: 'trick-redpacket', piece: 'Queen', name: 'Red packet barrage', text: 'wakes up once 5 pieces have died in the game, yours or theirs, and charges again after every 5 more. Fires three red packets side by side in one direction. Each hits the first piece in its way, even your own: pieces worth less than 5 die, rooks and queens can\'t move for two rounds (they still guard squares), and kings are unharmed' },
         K: { icon: '💰', sprite: 'trick-ingot', piece: 'King', name: 'God of Fortune', text: 'brings one of your dead pawns back to life on an empty square next to the king (not on the first or last row)' },
       },
     },
@@ -761,6 +870,7 @@
   let botLevel = null;          // 'easy' | 'medium' | 'hard' | 'stockfish'
   let chessSet = 'classic';     // key into CHESS_SETS
   let tricksLeft = null;        // {w: {P: 4, N: 1, ...}, b: {...}}, or null for a set without tricks; see usesLeft()
+  let overfueled = null;        // {r, c} of a rook that must fire before the turn passes
   let firstStop = null;         // {r, c} of an All nighter's first move, while choosing the second
   let trickMode = false;        // true while choosing where to use the selected piece's trick
   let lastTrick = null;         // sentence about the last move, if it was a trick
@@ -918,7 +1028,7 @@
       }
     } else if (type === 'Q') {
       // Aimed at the square next to the queen, which gives the direction.
-      for (const [dr, dc] of isAwake(bd, color, 'Q') ? ROOK_D : []) {
+      for (const [dr, dc] of isAwake(bd, piece) ? ROOK_D : []) {
         const to = { r: r + dr, c: c + dc };
         const hitsEnemy = redPackets(bd, { r, c }, to).some((q) => {
           const p = bd[idx(q.end.r, q.end.c)];
@@ -963,7 +1073,7 @@
     });
   }
 
-  const BARRAGE_WAKES_AT = 5;   // pieces dead in the whole game, from either side
+  const BARRAGE_WAKES_AT = 5;   // pieces that have to die, from either side, for each barrage
   const FROZEN_ROUNDS = 2;
 
   // Pieces that have died so far. A pawn brought back by a king still counts.
@@ -977,8 +1087,20 @@
   }
 
   // Some tricks only wake up once enough pieces have died.
-  function isAwake(bd, color, type) {
-    return type === 'Q' ? deadCount(bd) >= BARRAGE_WAKES_AT : type === 'K' ? deadPawns(color) > 0 : true;
+  function isAwake(bd, piece) {
+    return piece.type === 'Q' ? barrageCharge(bd, piece) >= BARRAGE_WAKES_AT : piece.type === 'K' ? deadPawns(piece.color) > 0 : true;
+  }
+
+  // Pieces that have died since this queen last fired, or in the whole game.
+  // `firedAt` on a queen is how many were dead right after her last barrage.
+  const barrageCharge = (bd, queen) => deadCount(bd) - (queen.firedAt || 0);
+
+  // News for the strip under the board when a queen becomes ready to fire.
+  function barrageNews(before, after) {
+    const ready = (bd) => bd.filter((p) => p && p.type === 'Q' && usesLeft(tricksLeft, p) && isAwake(bd, p)).length;
+    if (!tricksLeft || deadCount(after) <= deadCount(before) || ready(after) <= ready(before)) return '';
+    return deadCount(before) < BARRAGE_WAKES_AT ? `🧧 ${BARRAGE_WAKES_AT} pieces have died: Red packet barrage is awake!`
+      : `🧧 ${BARRAGE_WAKES_AT} more pieces have died: Red packet barrage is charged again!`;
   }
 
   // The queen's three red packets, side by side: where each one starts and
@@ -1042,7 +1164,7 @@
   // own and is marked `spent` after it, so a promoted piece starts fresh.
   function usesLeft(tricks, piece) {
     if (!tricks || !(piece.type in tricks[piece.color])) return 0;   // no tricks, or a bot
-    return piece.type === 'P' ? tricks[piece.color].P : piece.spent ? 0 : 1;
+    return piece.type === 'P' ? tricks[piece.color].P : piece.spent ? 0 : 1;   // a queen is never spent, see barrageCharge()
   }
 
   // The shared firecrackers after a move. A pawn brought back by the king
@@ -1051,6 +1173,54 @@
     if (to.trick !== 'P' && to.trick !== 'K') return tricks;
     const { P } = tricks[piece.color];
     return { ...tricks, [piece.color]: { ...tricks[piece.color], P: to.trick === 'P' ? P - 1 : P + 1 } };
+  }
+
+  // ---- Rook fuel. `fuel` on a rook is 1 once it has taken a piece since it was
+  // last fueled up; the second one gives it a new firework, or, if it still has
+  // one, leaves it OVERFUELED: its owner must then fire before the turn passes. ----
+  const FUEL_NEEDED = 2;
+
+  // What an overfueled firework can do from `from`, for each direction:
+  // {r, c} is the square next to the rook, `end` where the firework lands, and
+  // `outcomes` lists the squares cleared in every way it can turn out. Ways that
+  // would leave your own king in check are left out, so it never kills you.
+  function overfuelAims(bd, from) {
+    const { color } = bd[idx(from.r, from.c)];
+    const isPiece = (q) => inBounds(q.r, q.c) && bd[idx(q.r, q.c)] && bd[idx(q.r, q.c)].type !== 'K';
+    const aims = [];
+    for (const [dr, dc] of ROOK_D) {
+      const next = { r: from.r + dr, c: from.c + dc }, end = { ...next };
+      if (!inBounds(next.r, next.c)) continue;
+      while (!bd[idx(end.r, end.c)] && inBounds(end.r + dr, end.c + dc)) { end.r += dr; end.c += dc; }
+      const hit = bd[idx(end.r, end.c)];
+      let outcomes = [[]];   // it flew off the board
+      if (hit && hit.color !== color) {
+        const first = isPiece(end) ? [end] : [];
+        const beside = KING_D.map(([y, x]) => ({ r: end.r + y, c: end.c + x })).filter((q) => isPiece(q) && bd[idx(q.r, q.c)].color !== color);
+        outcomes = beside.length ? beside.map((q) => [...first, q]) : [first];
+      } else if (hit) {
+        const box = (rows, cols) => rows.flatMap((y) => cols.map((x) => ({ r: end.r + y, c: end.c + x })));
+        const big = hit.type === 'K' || PIECE_VALUE[hit.type] >= PIECE_VALUE.R;
+        const boxes = big ? [box([-1, 0, 1], [-1, 0, 1])]
+          : [-1, 1].flatMap((y) => [-1, 1].map((x) => box([0, y], [0, x]))).filter((squares) => squares.every((q) => inBounds(q.r, q.c)));
+        outcomes = boxes.map((squares) => squares.filter(isPiece));
+      }
+      outcomes = outcomes.filter((dead) => {
+        const after = afterOverfuel(bd, from, dead);
+        return !isSquareAttacked(after, ...findKing(after, color), opp(color));
+      });
+      if (outcomes.length) aims.push({ ...next, trick: 'R', end, outcomes });
+    }
+    return aims;
+  }
+
+  // The board after it: `dead` squares cleared and both fireworks used up.
+  function afterOverfuel(bd, from, dead) {
+    const next = bd.slice();
+    const { color, type } = bd[idx(from.r, from.c)];
+    next[idx(from.r, from.c)] = { color, type, spent: true };
+    for (const q of dead) next[idx(q.r, q.c)] = null;
+    return next;
   }
 
   function isLegalCastle(bd, color, side) {
@@ -1086,9 +1256,11 @@
         if (diesToPacket(hit)) { allCaptured.push(hit); next[i] = null; }
         else if (freezesFromPacket(hit)) next[i] = { ...hit, frozen: FROZEN_ROUNDS };
       }
+      next[idx(from.r, from.c)] = { ...bd[idx(from.r, from.c)], firedAt: deadCount(next) };
       return { next, allCaptured };
     }
     if (to.trick === 'R') {
+      delete piece.fueled;
       next[idx(to.r, to.c)] = null;
       return { next, allCaptured: [captured] };
     }
@@ -1201,7 +1373,7 @@
   // of the key. En passant only counts when a pawn can legally make
   // that capture, not after every two-square pawn move.
   function positionKey(bd = board, side = turn) {
-    const squares = bd.map((p) => (p ? p.color + p.type + (p.frozen || '') + (p.spent ? 'x' : '') : '--')).join('');
+    const squares = bd.map((p) => (p ? p.color + p.type + (p.frozen || '') + (p.spent ? 'x' : '') + (p.fuel ? 'f' : '') + (p.firedAt ? 'q' + p.firedAt : '') : '--')).join('');
     const rights = ['w', 'b'].map((c) => `${+castleRights[c].K}${+castleRights[c].Q}`).join('');
     const canEnPassant = enPassantTarget && allLegalMoves(bd, side).some((m) => m.to.isEnPassant);
     const tricks = tricksLeft ? JSON.stringify(tricksLeft) : '';
@@ -1247,7 +1419,7 @@
   }
 
   function undo() {
-    if (animating || pendingPromotion || isBotTurn() || undoStack.length === 0) return;
+    if (animating || pendingPromotion || overfueled || isBotTurn() || undoStack.length === 0) return;
     let prev = undoStack.pop();
     positionHistory.pop();
     // Against the bot, go back to the player's own turn.
@@ -1276,7 +1448,7 @@
   function render() {
     boardEl.innerHTML = '';
     const bd = shownBoard();
-    const picked = firstStop ? [firstStop.r, firstStop.c] : selected;
+    const picked = overfueled ? [overfueled.r, overfueled.c] : firstStop ? [firstStop.r, firstStop.c] : selected;
     const [wkr, wkc] = findKing(bd, 'w');
     const [bkr, bkc] = findKing(bd, 'b');
     const whiteInCheck = isSquareAttacked(bd, wkr, wkc, 'b');
@@ -1291,7 +1463,7 @@
         if (lastMove && ((lastMove.from.r === r && lastMove.from.c === c) || (lastMove.to.trick !== 'Q' && lastMove.to.r === r && lastMove.to.c === c) || (lastMove.to.via && lastMove.to.via.r === r && lastMove.to.via.c === c))) {
           sq.classList.add('last-move');
         }
-        if (picked && picked[0] === r && picked[1] === c) sq.classList.add('selected');
+        if (picked && picked[0] === r && picked[1] === c) sq.classList.add(overfueled ? 'overfueled' : 'selected');
         if ((whiteInCheck && wkr === r && wkc === c) || (blackInCheck && bkr === r && bkc === c)) {
           sq.classList.add('in-check');
         }
@@ -1302,10 +1474,10 @@
           const isSelected = picked && picked[0] === r && picked[1] === c;
           drawPiece(span, piece);
           span.setAttribute('role', 'img');
-          span.classList.toggle('enlarged', !!isSelected);
+          span.classList.toggle('enlarged', !!isSelected && !overfueled);
           if (piece.frozen) drawFrozen(span, piece.frozen);
           if (tricksLeft && piece.type in tricksLeft[piece.color]) {   // a bot's pieces have none
-            const ready = usesLeft(tricksLeft, piece) && isAwake(bd, piece.color, piece.type);
+            const ready = usesLeft(tricksLeft, piece) && isAwake(bd, piece);
             span.appendChild(sprite(CHESS_SETS[chessSet].tricks[piece.type].sprite, 'badge' + (ready ? '' : ' used')));
           }
           sq.appendChild(span);
@@ -1319,7 +1491,10 @@
           // would wrongly show it as a plain move instead of a capture.
           const isCapture = !!piece || legalHere.isEnPassant;
           marker.className = legalHere.trick ? 'trick-mark' : isCapture ? 'capture-ring' : 'legal-dot';
-          if (legalHere.trick === 'Q') marker.textContent = r < selected[0] ? '↑' : r > selected[0] ? '↓' : c < selected[1] ? '←' : '→';
+          if (legalHere.trick === 'Q' || overfueled) {
+            marker.classList.add('aim');
+            marker.textContent = r < picked[0] ? '↑' : r > picked[0] ? '↓' : c < picked[1] ? '←' : '→';
+          }
           sq.appendChild(marker);
         }
 
@@ -1329,7 +1504,7 @@
     }
 
     statusEl.classList.toggle('check', whiteInCheck || blackInCheck);
-    undoBtn.disabled = undoStack.length === 0 || isBotTurn();
+    undoBtn.disabled = undoStack.length === 0 || !!overfueled || isBotTurn();
     renderCaptured();
     renderTrickBar();
   }
@@ -1340,19 +1515,24 @@
     trickBarEl.hidden = !tricksLeft;
     if (!tricksLeft) return;
     trickBtn.hidden = true;
-    trickTextEl.textContent = lastTrick || 'Select a piece to see its party trick.';
+    trickTextEl.textContent = overfueled ? '💥 OVERFUELED!! Click an arrow to choose where it fires' : lastTrick || 'Select a piece to see its party trick.';
     if (!selected) return;
     const piece = board[idx(...selected)];
     const { type, frozen } = piece;
     const t = CHESS_SETS[chessSet].tricks[type];
     const left = usesLeft(tricksLeft, piece);
     const title = `${t.icon} ${t.name}${t.uses && left ? ` (${left} left)` : ''}: `;
-    const dead = deadCount(board);
+    const charge = type === 'Q' ? barrageCharge(board, piece) : 0;
     if (frozen) trickTextEl.textContent = `🧊 A red packet hit this piece. It can't move for ${frozen === 1 ? 'this turn' : `${frozen} turns`}.`;
+    else if (type === 'R' && !left) trickTextEl.textContent = `${title}used. Fuel it up by taking ${piece.fuel ? '1 more piece' : `${FUEL_NEEDED} pieces`} with this rook`;
     else if (!left) trickTextEl.textContent = title + (t.uses ? 'all used up' : `this ${t.piece.toLowerCase()} has already used it`);
-    else if (type === 'Q' && dead < BARRAGE_WAKES_AT) trickTextEl.textContent = `${title}asleep until ${BARRAGE_WAKES_AT} pieces have died (${dead} so far)`;
-    else if (!isAwake(board, turn, type)) trickTextEl.textContent = title + 'asleep until one of your pawns has died';
+    else if (type === 'Q' && charge < BARRAGE_WAKES_AT) trickTextEl.textContent = `${title}${piece.firedAt ? `charging until ${BARRAGE_WAKES_AT} more` : `asleep until ${BARRAGE_WAKES_AT}`} pieces have died (${charge} so far)`;
+    else if (!isAwake(board, piece)) trickTextEl.textContent = title + 'asleep until one of your pawns has died';
     else if (trickMode) trickTextEl.textContent = title + (type === 'P' ? 'click the pawn to light it' : type === 'Q' ? 'click an arrow to choose the direction' : type === 'B' ? (firstStop ? 'now click where it goes second' : 'click where it goes first') : 'click a purple square');
+    else if (type === 'R' && (piece.fueled || piece.fuel)) {
+      trickTextEl.textContent = (piece.fueled ? '💥 Fueled up! You can use Firework again.' : title + 'ready.')
+        + (piece.fuel ? ' Careful, one more piece taken and it is overfueled!' : '');
+    }
     else if (!legalTricksFor(board, ...selected).length) trickTextEl.textContent = `${title}${t.text} (not possible right now)`;
     else trickTextEl.textContent = title + t.text;
     trickBtn.hidden = !trickMode && !legalTricksFor(board, ...selected).length;
@@ -1383,6 +1563,11 @@
   // ==========================================================================
   function onSquareClick(r, c) {
     if (gameOver || pendingPromotion || !pinBackdrop.hidden || animating || isBotTurn()) return;
+    if (overfueled) {   // no way out but to fire
+      const aim = legalForSelected.find((m) => m.r === r && m.c === c);
+      if (aim) fireOverfuel(aim);
+      return;
+    }
 
     if (selected) {
       const chosen = legalForSelected.find((m) => m.r === r && m.c === c);
@@ -1724,7 +1909,8 @@
 
   // Firework: the fuse burns down, the rook's tip blasts off, curves over to
   // the enemy piece and bursts there. Then the rook grows a new tip.
-  async function launchFirework(from, to) {
+  // An overfueled one is bigger and clears every square in `dead`.
+  async function launchFirework(from, to, { dead = [to], isBig = false } = {}) {
     const svg = trickArt(from);
     const dx = (to.c - from.c) * 100, dy = (to.r - from.r) * 100;
     const COLOURS = ['#ff3b4e', '#ffd23f', '#35e08a', '#4cc9ff', '#e06bff'];
@@ -1732,9 +1918,9 @@
     const bursts = [
       { x: 0, y: 0, at: 0, size: 135, n: 24, colour: 0 }, { x: 0, y: 0, at: 40, size: 92, n: 18, colour: 1 }, { x: 0, y: 0, at: 80, size: 50, n: 12, colour: 3 },
       { x: -75, y: -55, at: 260, size: 48, n: 12, colour: 2 }, { x: 80, y: -35, at: 370, size: 48, n: 12, colour: 4 }, { x: 5, y: 70, at: 470, size: 44, n: 12, colour: 3 },
-    ];
+    ].map((b) => (isBig ? { ...b, x: b.x * 1.5, y: b.y * 1.5, size: b.size * 1.45 } : b));
     svg.innerHTML = `<defs><radialGradient id="night"><stop offset="0.3" stop-color="#14123a" stop-opacity="0.85"/><stop offset="1" stop-color="#14123a" stop-opacity="0"/></radialGradient></defs>
-      <circle class="sky" r="190" fill="url(#night)"/>
+      <circle class="sky" r="${isBig ? 300 : 190}" fill="url(#night)"/>
       <g class="rook"><g transform="translate(10 10) scale(0.8)"><path class="fuse" d="M18 52C17 62 24 68 35 63" fill="none" stroke="var(--piece-line)" stroke-width="4.5" stroke-linecap="round"/>
         <use href="#rook-tube" width="100" height="100"/><g class="new-tip"><use href="#rook-tip" width="100" height="100"/></g><g class="spark"><use href="#rook-spark" x="-18" y="-47" width="100" height="100"/></g></g></g>
       ${'<circle class="puff" r="13" fill="#fff"/>'.repeat(8)}${'<circle class="trail" r="5"/>'.repeat(16)}
@@ -1743,7 +1929,7 @@
       ${bursts.map((b) => `<g class="burst" transform="translate(${50 + dx + b.x} ${50 + dy + b.y})" stroke="${COLOURS[b.colour]}" fill="none" stroke-linecap="round">${'<path/>'.repeat(b.n)}</g>`).join('')}`;
     const [sky, rook, fuse, newTip, spark, rocket, jet, flash] = ['.sky', '.rook', '.fuse', '.new-tip', '.spark', '.rocket', '.jet', '.flash'].map((s) => svg.querySelector(s));
     const puffs = [...svg.querySelectorAll('.puff')], trail = [...svg.querySelectorAll('.trail')], burstEls = [...svg.querySelectorAll('.burst')];
-    const target = boardEl.children[idx(to.r, to.c)].querySelector('.piece');
+    let hasHit = false;
 
     // The way there: straight up the board, or up first and then over.
     const start = [50, 27], end = [50 + dx, 50 + dy];
@@ -1789,7 +1975,14 @@
       });
 
       // The hit. The sky goes dark around it so the colours stand out.
-      if (sinceHit >= 0) target.style.visibility = 'hidden';
+      if (sinceHit >= 0 && !hasHit) {
+        hasHit = true;
+        for (const q of dead) {
+          boardEl.children[idx(q.r, q.c)].querySelector('.piece').style.visibility = 'hidden';
+          if (q.r === from.r && q.c === from.c) rook.remove();   // caught in its own explosion
+          if (isBig) playCaptureBurst(q, board[idx(q.r, q.c)].type);
+        }
+      }
       sky.setAttribute('transform', `translate(${end[0]} ${end[1]})`);
       sky.setAttribute('opacity', between(ms, HIT - 160, HIT + 60) * (1 - between(ms, END - 380, END)));
       flash.setAttribute('transform', `translate(${end[0]} ${end[1]})`);
@@ -1892,19 +2085,18 @@
       return { start: middle(start), end: middle(end), square: end, pop: 480 + i * 130, fire, hit: fire + 170 + 38 * steps };
     });
     const END = Math.max(...packets.map((p) => p.hit)) + 1250;
-    const tips = [[20.4, 34, -38], [35.6, 24.4, -16], [50, 20.4, 0], [64.4, 24.4, 16], [79.6, 34, 38]];   // where the notes sit on the crown
     const rays = Array.from({ length: 14 }, (_, i) => `<path d="M0 0L-15 -150L15 -150Z" transform="rotate(${i * 360 / 14})"/>`).join('');
     svg.innerHTML = `<defs><radialGradient id="glory"><stop offset="0" stop-color="#fff3b0" stop-opacity="0.95"/><stop offset="0.4" stop-color="#ffc52e" stop-opacity="0.6"/><stop offset="1" stop-color="#ff7a1e" stop-opacity="0"/></radialGradient></defs>
       <rect class="sky" x="${-from.c * 100}" y="${-from.r * 100}" width="800" height="800" fill="#150a2e"/>
       <g class="rays" fill="#ffc52e">${rays}</g><circle class="glow" cx="50" cy="45" r="130" fill="url(#glory)"/>
       ${packets.map(() => `<g class="packet"><path class="tail" d="M-34 10Q-30 150 0 210Q30 150 34 10Z" fill="#ff7a1e"/><path class="tail" d="M-20 10Q-16 100 0 150Q16 100 20 10Z" fill="#ffe45c"/><use href="#trick-redpacket" x="-60" y="-60" width="120" height="120"/></g>`).join('')}
-      <g class="behind"></g><g class="queen"><use href="#queen-crown" x="10" y="10" width="80" height="80"/></g><g class="front">${'<use class="note" href="#money" x="-8.9" y="-8.9" width="17.8" height="17.8"/>'.repeat(5)}</g>
+      <g class="behind"></g><g class="queen"><use href="#queen-crown" x="10" y="10" width="80" height="80"/></g><g class="front"></g>
       ${packets.map(() => `<g class="hit"><circle class="flash" fill="#fff"/><circle class="ring" fill="none" stroke="#ffd23f"/>
-        ${'<use class="coin" href="#coin" x="-13" y="-13" width="26" height="26"/>'.repeat(COINS)}${'<use class="cash" href="#money" x="-20" y="-20" width="40" height="40"/>'.repeat(NOTES)}</g>`).join('')}`;
+        ${'<use class="coin" href="#coin" x="-13" y="-13" width="26" height="26"/>'.repeat(COINS)}</g>`).join('')}`;
     const [sky, raysEl, glow, queen, front, behind] = ['.sky', '.rays', '.glow', '.queen', '.front', '.behind'].map((s) => svg.querySelector(s));
-    const notes = [...svg.querySelectorAll('.note')], packetEls = [...svg.querySelectorAll('.packet')];
+    const notes = NOTE_HOLDS.map(() => clothNote(behind)), packetEls = [...svg.querySelectorAll('.packet')];
     const hits = [...svg.querySelectorAll('.hit')].map((el) => ({
-      flash: el.querySelector('.flash'), ring: el.querySelector('.ring'), coins: [...el.querySelectorAll('.coin')], cash: [...el.querySelectorAll('.cash')],
+      flash: el.querySelector('.flash'), ring: el.querySelector('.ring'), coins: [...el.querySelectorAll('.coin')], cash: Array.from({ length: NOTES }, () => clothNote(el, 46, 24)),
     }));
 
     const land = (packet) => {
@@ -1918,7 +2110,10 @@
       }
     };
 
+    let last = 0;
     await playFrames(END, (ms) => {
+      const passed = Math.min(50, ms - last);
+      last = ms;
       const over = between(ms, END - 520, END - 60), up = between(ms, 120, 700) * (1 - over);
       sky.setAttribute('opacity', 0.72 * between(ms, 0, 420) * (1 - over));
       // The queen rises, floats, and kicks back a little with every shot.
@@ -1932,12 +2127,14 @@
       // The notes leave the crown, circle her in front and behind, and go back.
       const off = between(ms, 200, 760) * (1 - over);
       notes.forEach((el, i) => {
-        const [tx, ty, turn] = tips[i], a = ms / 210 + i * 2 * Math.PI / 5;
-        const cx = 50 + (tx - 50) * size, cy = 85 + (ty - 85) * size;
+        const [hx, hy, angle] = NOTE_HOLDS[i], a = ms / 210 + i * 2 * Math.PI / 5;
+        const cx = 50 + (hx * 0.8 + 10 - 50) * size, cy = 85 + (hy * 0.8 + 10 - 85) * size;
         const x = cx + (50 + 82 * Math.cos(a) - cx) * off + qx, y = cy + (38 + 26 * Math.sin(a) - cy) * off + qy;
-        el.setAttribute('transform', `translate(${x} ${y}) rotate(${turn + 25 * Math.sin(ms / 120 + i) * off}) scale(${size * (1 + 0.35 * off)})`);
+        const scale = 0.8 * size * (1 + 0.35 * off);
+        el.step(x, y, angle, passed, { stiff: 0.09 * (1 - 0.93 * off), wind: 0.16 + 0.2 * off, scale });
+        el.draw(scale);
         const home = off > 0.5 && Math.sin(a) > 0 ? front : behind;
-        if (el.parentNode !== home) home.appendChild(el);
+        if (el.el.parentNode !== home) home.appendChild(el.el);
       });
 
       let shake = 0;
@@ -1971,8 +2168,10 @@
         });
         cash.forEach((bill, k) => {
           const side = k - (NOTES - 1) / 2;
-          bill.setAttribute('transform', `translate(${ex + side * 85 * Math.sqrt(s) + 12 * Math.sin(ms / 110 + k)} ${ey - 190 * s + 190 * s * s - 14 * Math.abs(side)}) rotate(${side * 35 + 40 * Math.sin(ms / 130 + k * 2)}) scale(${0.6 + 0.4 * Math.cos(ms / 90 + k)} 1)`);
-          bill.setAttribute('opacity', fade);
+          bill.el.setAttribute('opacity', fade);
+          if (!fade) return;
+          bill.step(ex + side * 85 * Math.sqrt(s) + 12 * Math.sin(ms / 110 + k), ey - 190 * s + 190 * s * s - 14 * Math.abs(side), side * 0.7 + 1.2 * Math.sin(ms / 160 + k * 2) - 1.57, passed, { stiff: 0.03, wind: 0.4 });
+          bill.draw();
         });
       });
       boardEl.style.transform = Math.abs(shake) > 0.2 ? `translate(${(shake * 0.6).toFixed(1)}px, ${(shake * 0.4).toFixed(1)}px)` : '';
@@ -2151,12 +2350,9 @@
     undoStack.push(snapshot());
     const piece = board[idx(from.r, from.c)];
     const { next, allCaptured } = simulateMove(thaw(board, piece.color), from, to, promoType);
-    const justWoke = tricksLeft && deadCount(board) < BARRAGE_WAKES_AT && deadCount(next) >= BARRAGE_WAKES_AT;
+    const news = barrageNews(board, next);
     board = next;
-
-    // Every dead piece scores for the other side, including a pawn that blew
-    // itself up or a piece hit by its own queen's red packets.
-    for (const p of allCaptured) (p.color === 'w' ? capturedByBlack : capturedByWhite).push(p.type);
+    scoreDead(allCaptured);
 
     // Promotion isn't a capture (nothing was taken from the opponent),
     // but real chess material counting still credits the promoting
@@ -2181,7 +2377,7 @@
       const who = mode === 'bot' ? 'You' : piece.color === 'w' ? 'White' : 'Black';
       lastTrick = `${t.icon} ${who} used ${t.name}!`;
     }
-    if (justWoke) lastTrick = `${lastTrick ? lastTrick + ' ' : ''}🧧 ${BARRAGE_WAKES_AT} pieces have died: Red packet barrage is awake!`;
+    if (news) addNews(news);
 
     // Captures, pawn moves and tricks can't be reversed, so they restart the count.
     halfmoveClock = allCaptured.length || piece.type === 'P' || to.trick ? 0 : halfmoveClock + 1;
@@ -2189,6 +2385,79 @@
     lastMove = { from, to, promo: promoType };
     selected = null;
     legalForSelected = [];
+    if (!to.trick && piece.type === 'R' && allCaptured.length && usesTricks(piece)) fuelRook(to);
+    if (!overfueled) endTurn();
+  }
+
+  // Every dead piece scores for the other side, including a pawn that blew
+  // itself up or a piece hit by its own queen's red packets.
+  function scoreDead(pieces) {
+    for (const p of pieces) (p.color === 'w' ? capturedByBlack : capturedByWhite).push(p.type);
+  }
+
+  function addNews(text) {
+    lastTrick = lastTrick ? `${lastTrick} ${text}` : text;
+  }
+
+  const usesTricks = (piece) => !!tricksLeft && piece.type in tricksLeft[piece.color];
+
+  // The rook on `square` has just taken a piece itself.
+  function fuelRook(square) {
+    const i = idx(square.r, square.c), { fuel = 0, spent, ...rook } = board[i];
+    const whose = mode === 'bot' ? 'Your' : rook.color === 'w' ? "White's" : "Black's";
+    board = board.slice();
+    if (fuel + 1 < FUEL_NEEDED) {
+      board[i] = { ...board[i], fuel: fuel + 1 };
+      return;
+    }
+    board[i] = rook;   // a full tank: not spent, and counting from zero again
+    if (spent) {
+      board[i] = { ...rook, fueled: true };
+      addNews(`💥 ${whose} rook is fueled up!`);
+      return;
+    }
+    // Too much. Not if the game is already over, though.
+    const enemy = opp(rook.color);
+    if (isSquareAttacked(board, ...findKing(board, enemy), rook.color) && !allLegalMoves(board, enemy).length) return;
+    const aims = overfuelAims(board, square);
+    if (!aims.length) {   // every shot would leave its own king in check
+      board = afterOverfuel(board, square, []);
+      addNews(`💥 ${whose} overfueled rook fizzled out: no shot was safe for the king.`);
+      return;
+    }
+    overfueled = { r: square.r, c: square.c };
+    legalForSelected = aims;
+    statusEl.textContent = `💥 ${whose} rook is OVERFUELED!!`;
+    render();
+  }
+
+  // Fires it: which of the possible outcomes happens is down to luck.
+  async function fireOverfuel(aim) {
+    animating = true;
+    const dead = aim.outcomes[Math.floor(Math.random() * aim.outcomes.length)];
+    boardEl.querySelectorAll('.trick-mark').forEach((el) => el.remove());
+    boardEl.querySelector('.sq.overfueled').classList.remove('overfueled');
+    await launchFirework(overfueled, aim.end, { dead, isBig: true });
+    animating = false;
+    settleOverfuel(dead);
+  }
+
+  function settleOverfuel(dead) {
+    const before = board, rook = board[idx(overfueled.r, overfueled.c)];
+    board = afterOverfuel(board, overfueled, dead);
+    scoreDead(dead.map((q) => before[idx(q.r, q.c)]));
+    castleRights = castleRightsAfter(castleRights, rook, overfueled, { ...overfueled, trick: 'R' }, board);
+    lastMove = { ...lastMove, overfueled: true };
+    lastTrick = `💥 ${mode === 'bot' ? 'Your' : rook.color === 'w' ? "White's" : "Black's"} overfueled rook ${dead.length ? `blew up ${dead.length} piece${dead.length > 1 ? 's' : ''}!` : 'hit nothing.'}`;
+    const news = barrageNews(before, board);
+    if (news) addNews(news);
+    overfueled = null;
+    legalForSelected = [];
+    endTurn();
+  }
+
+  // Passes the turn on and works out whether the game is over.
+  function endTurn() {
     turn = opp(turn);
     positionHistory.push(positionKey());
 
@@ -2272,6 +2541,7 @@
     // A piece still in flight would otherwise land on the fresh board.
     if (animating) return;
     gameId++;
+    overfueled = null;
     tricksLeft = newTricks();
     trickMode = false;
     firstStop = null;
@@ -2595,7 +2865,7 @@
   function stockfishPosition() {
     let line = [...undoStack, snapshot()];
     // It doesn't know the tricks, so start from the position after the last one.
-    line = line.slice(Math.max(0, line.findLastIndex((p) => p.lastMove && p.lastMove.to.trick)));
+    line = line.slice(Math.max(0, line.findLastIndex((p) => p.lastMove && (p.lastMove.to.trick || p.lastMove.overfueled))));
     const moves = line.slice(1).map((p) => moveName(p.lastMove));
     return 'position fen ' + toFen(line[0]) + (moves.length ? ' moves ' + moves.join(' ') : '');
   }
@@ -2689,7 +2959,7 @@
     trickListEl.hidden = !tricks;
     trickListEl.innerHTML = tricks
       ? '<li><b>Party tricks</b>: select a piece, then "Use it". ' +
-        'Every piece can use its trick once per game, instead of a normal move. Pawns share 4 firecrackers, plus one more for a pawn brought back to life. A promoted pawn gets the trick of its new piece. Tricks never take a king.' +
+        'Every piece can use its trick once per game, instead of a normal move, but rooks and queens can earn it again. Pawns share 4 firecrackers, plus one more for a pawn brought back to life. A promoted pawn gets the trick of its new piece. Tricks never take a king.' +
         (mode === 'bot' ? " The bot has no tricks and doesn't know about yours. Surprise it!" : '') + '</li>' +
         Object.values(tricks).map((t) => `<li>${t.icon} <b>${t.piece}, ${t.name}</b>: ${t.text}</li>`).join('')
       : '';

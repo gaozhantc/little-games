@@ -29,12 +29,11 @@
     foam: `<path d="M37 43C32 42 32 35 38 35C41 32 46 32 50 34C54 32 59 32 62 35C68 35 68 42 63 43H59C59 50 52 50 52 43Z" fill="#fffdf3" stroke="var(--piece-line)" stroke-width="4" stroke-linejoin="round"/>`,
   };
 
-  // New Year's queen: a red packet crown with stripes, and a bank note on each of its five tips.
-  const note = '<rect x="-5.5" y="-9" width="11" height="18" rx="1.5" fill="#46c46b" stroke="var(--piece-line, #2b2420)" stroke-width="3" stroke-linejoin="round"/><circle r="2.7" fill="#fff3b0"/>';
+  // New Year's queen: a red packet crown with stripes. The page adds a bank note to
+  // each of its five tips, since those move like cloth.
   const queen = {
     crown: `<path d="M17 37L31 50L34 28L45 46L50 23L55 46L66 28L69 50L83 37L71 72L29 72Z" fill="#c8102e"/><path d="M17 37L18 38L17.5 38.4ZM24.3 43.8L29.4 48.5L31.4 46.9L32.7 37.5L37.6 33.8L41.1 39.7L47.4 34.9L49.6 24.8L50.3 24.3L51.9 31.6L22.7 53.5L20.3 46.7ZM53.8 40.6L55 46L62.1 34.5L66.4 31.2L67.5 38.9L27.8 68.6L25.5 61.9ZM68.8 48.4L69 50L78.8 40.9L82.7 38L78.7 49.5L48.7 72L37.3 72ZM73.9 63.6L71 72L62.7 72Z" fill="#ffd21f"/>
       <path d="M17 37L31 50L34 28L45 46L50 23L55 46L66 28L69 50L83 37L71 72L29 72Z" fill="none" stroke="var(--piece-line)" stroke-width="4.5" stroke-linejoin="round"/>${base}`,
-    notes: [[13, 30, -38], [32, 18, -16], [50, 13, 0], [68, 18, 16], [87, 30, 38]].map(([x, y, turn]) => `<g transform="translate(${x} ${y}) rotate(${turn})">${note}</g>`).join(''),
   };
 
   const drawings = {
@@ -86,9 +85,7 @@
       <circle cx="17" cy="28" r="5.5" ${trim}/><circle cx="33" cy="18" r="5.5" ${trim}/><circle cx="50" cy="12" r="6" ${trim}/>
       <circle cx="67" cy="18" r="5.5" ${trim}/><circle cx="83" cy="28" r="5.5" ${trim}/><path d="M38 61H62" ${detail}/>${base}`,
 
-    'piece-Q-packet': queen.notes + queen.crown,
     'queen-crown': queen.crown,
-    money: `<g transform="translate(50 50) scale(4.5)">${note}</g>`,
 
     'piece-K': `<path d="M45 4H55V11H62V20H55V32H45V20H38V11H45Z" ${trim}/>
       <path d="M50 40C53 26 78 24 83 40C86 53 74 60 70 72H30C26 60 14 53 17 40C22 24 47 26 50 40Z" ${body}/>
