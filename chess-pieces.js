@@ -30,7 +30,7 @@
     // New Year's knight: a fat horse that is also a paper lantern, looking up
     // at the sky. The page can turn its light up with --lantern-light (0 to 1).
     'piece-N-lantern': `<path d="M84 50C97 48 99 62 92 76C91 68 88 64 82 63Z" fill="#e3262f" stroke="var(--piece-line)" stroke-width="4" stroke-linejoin="round"/>
-      <path d="M29 76V93H42V80M66 80V93H79V76" ${body}/><path d="M54 87V97M48 86V94M60 86V94" stroke="#e3262f" stroke-width="4" stroke-linecap="round"/>
+      <path d="M54 87V97M48 86V94M60 86V94" stroke="#e3262f" stroke-width="4" stroke-linecap="round"/>
       <path d="M55 19C69 20 74 32 71 46L55 44Z" fill="#e3262f" stroke="var(--piece-line)" stroke-width="4" stroke-linejoin="round"/>
       <path d="M23 56C24 47 30 42 31 36C25 30 20 22 18 14C16 5 26 2 32 7C37 11 41 14 45 16L55 3L58 22C63 32 62 42 61 50Z" ${body}/>
       <ellipse cx="54" cy="62" rx="35" ry="24" ${body}/>
