@@ -100,7 +100,23 @@ window.Sounds = (() => {
     };
     const bubble = (at, gain = 0.12) => { const p = some(380, 900); tone(at, 0.07, p, p * 1.9, gain); };
     const bubbles = (at, length, count, gain) => { for (let i = 0; i < count; i++) bubble(at + length * (i + Math.random()) / count, gain); };
-    return { tone, noise, boom, bang, blast, shower, some, crackle, clink, coins, bell, tune, gong, whoosh, knock, bubbles };
+    // The disco band.
+    const kick = (at, gain = 0.6) => { tone(at, 0.24, 160, 45, gain); noise(at, 0.02, 2500, 1200, gain * 0.5); };
+    const clap = (at, gain = 0.4) => { for (const d of [0, 0.012, 0.026]) noise(at + d, 0.11, 1700, 1300, gain, { q: 0.8, rise: 0.001 }); };
+    const hat = (at, gain = 0.25) => noise(at, 0.05, 9000, 8000, gain, { filter: 'highpass' });
+    const bass = (at, pitch, length = 0.16, gain = 0.2) => { tone(at, length, pitch, pitch, gain, { wave: 'sawtooth' }); tone(at, length, pitch / 2, pitch / 2, gain * 1.4); };
+    const chord = (at, pitches, length = 0.2, gain = 0.07) => pitches.forEach((p) => tone(at, length, p, p, gain, { wave: 'sawtooth', rise: 0.008 }));
+    // Kick on the beat, clap on every other one, hi-hat in between, and a funky bass line.
+    const groove = (at, beats, gap, notes) => {
+      for (let i = 0; i < beats; i++) {
+        kick(at + i * gap);
+        if (i % 2) clap(at + i * gap);
+        hat(at + (i + 0.5) * gap);
+        bass(at + i * gap, notes[i * 2 % notes.length]);
+        bass(at + (i + 0.5) * gap, notes[(i * 2 + 1) % notes.length], 0.11);
+      }
+    };
+    return { kick, clap, hat, bass, chord, groove, tone, noise, boom, bang, blast, shower, some, crackle, clink, coins, bell, tune, gong, whoosh, knock, bubbles };
   }
 
   // Notes of the Chinese five-note scale, low to high.
@@ -203,6 +219,42 @@ window.Sounds = (() => {
 // A rook or queen blinded by cash: gold pours down and it breaks into a happy little dance.
     rich: (k, t) => { k.shower(t + 0.1, 1.5, 22, 0.12); k.tune(t + 0.35, [3, 5, 3, 5, 7, 5, 7].map((i) => SCALE[i]), 0.19, 0.45, 0.2); },
 
+    // The disco set.
+    conga: (k, t, { step, steps }) => {
+      k.groove(t, steps, step, [110, 220, 110, 165, 131, 262]);
+      for (let i = 0; i < steps; i++) k.chord(t + i * step, [440, 523.25, 659.25], 0.13);
+    },
+    moonwalk: (k, t, { hit, back, end }) => {
+      k.whoosh(t, hit, 400, 1500, 0.3);
+      k.groove(t + back, 4, (end - back) / 4, [98, 117, 98, 147, 131, 117, 98, 87]);
+      k.noise(t + back, end - back, 900, 500, 0.1, { q: 2, rise: (end - back) / 2 });
+      k.chord(t + end, [392, 466.16, 587.33, 698.46], 0.45, 0.07);
+    },
+    laser: (k, t, { fire, hit }) => {
+      k.tone(t, fire, 200, 1400, 0.25, { rise: fire * 0.8 });
+      for (let i = 0; i < 3; i++) k.tone(t + fire + i * (hit - fire) / 3, 0.2, 2600, 240, 0.38, { wave: 'sawtooth' });
+      k.tone(t + fire, hit - fire + 0.1, 1500, 1250, 0.14, { wave: 'square' });
+    },
+    bassdrop: (k, t, { drop }) => {
+      k.noise(t, drop, 300, 6000, 0.3, { q: 1, rise: drop * 0.9 });
+      for (let i = 0; i < 6; i++) k.clap(t + drop * (1 - (1 - i / 6) ** 0.6), 0.1 + i * 0.05);
+      k.tone(t + drop, 1.1, 120, 30, 1, { rise: 0.005 });
+      k.tone(t + drop, 0.7, 90, 38, 0.3, { wave: 'sawtooth' });
+      k.blast(t + drop, 0.5);
+      k.kick(t + drop + 0.45, 0.6);
+    },
+    spotlight: (k, t, { light, end }) => {
+      k.knock(t + 0.1, 0.5);   // the lamp clunks on
+      k.chord(t + 0.14, [349.23, 440, 523.25, 659.25], 0.5, 0.07);
+      k.tune(t + light, [0, 2, 4, 5, 7].map((i) => SCALE[i]), 0.07, 0.6, 0.15);
+      k.groove(t + light, Math.max(1, Math.round((end - light) / 0.24)), 0.24, [131, 262, 156, 262, 175, 349, 196, 233]);
+    },
+    swap: (k, t, { end }) => {
+      k.whoosh(t, end, 300, 1900, 0.35);
+      k.groove(t, 4, end / 4, [131, 165, 196, 262]);
+      k.chord(t + end, [523.25, 659.25, 783.99, 1046.5], 0.5, 0.07);
+    },
+
     // King: the hat drops and bounces, he throws his gold, and a pawn pops out of the pile.
     fortune: (k, t, { hat, thrown, flight, rise }) => {
       k.whoosh(t, hat, 1500, 400, 0.2);
@@ -217,7 +269,7 @@ window.Sounds = (() => {
   };
 
   // Milliseconds from the page to seconds. Flags and sizes stay as they are.
-  const NOT_TIMES = ['size', 'count', 'big', 'last'];
+  const NOT_TIMES = ['size', 'count', 'big', 'last', 'steps'];
   function inSeconds(o) {
     return Object.fromEntries(Object.entries(o).map(([key, v]) => [key,
       NOT_TIMES.includes(key) ? v : Array.isArray(v) ? v.map(inSeconds) : v / 1000]));

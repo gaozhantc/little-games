@@ -159,6 +159,15 @@
       <path d="M50 2V28" stroke="#4b4673" stroke-width="5" stroke-linecap="round"/><circle cx="50" cy="54" r="33" fill="#fff6c9"/>
       <g style="--piece-line:#4b4673">${mirrorBall(50, 54, 28, { rows: 5, turn: 0.2 })}</g>${twinkle(39, 42, 13)}${twinkle(62, 63, 8)}`,
 
+    // Party tricks, disco set.
+    'trick-conga': `<path d="M50 6L92 46H70V94H30V46H8Z" fill="#ff4fb0" stroke="#5c1152" stroke-width="6" stroke-linejoin="round"/><path d="M38 62H62M38 78H62" stroke="#ffe27a" stroke-width="7" stroke-linecap="round"/>`,
+    'trick-laser': `<path d="M8 20L58 88L92 30" fill="none" stroke="#5c1152" stroke-width="26" stroke-linejoin="round" stroke-linecap="round"/><path d="M8 20L58 88L92 30" fill="none" stroke="#ff3fa4" stroke-width="16" stroke-linejoin="round" stroke-linecap="round"/><path d="M8 20L58 88L92 30" fill="none" stroke="#fff" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>`,
+    'trick-bass': `<circle cx="50" cy="50" r="44" fill="#4b34a8" stroke="#1b1533" stroke-width="6"/><circle cx="50" cy="50" r="28" fill="#1b1533" stroke="#3fe0f5" stroke-width="7"/><circle cx="50" cy="50" r="11" fill="#fff"/>`,
+    'trick-spotlight': `<path d="M50 20L96 92Q50 104 4 92Z" fill="#ffe96b" stroke="#a86d12" stroke-width="5" stroke-linejoin="round"/><rect x="32" y="4" width="36" height="26" rx="7" fill="#4b4673" stroke="#1b1533" stroke-width="5"/>`,
+    'trick-swap': `<g fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M14 44Q20 14 52 16Q72 18 80 34M84 12V36H60M86 56Q80 86 48 84Q28 82 20 66M16 88V64H40" stroke="#0d4f63" stroke-width="19"/><path d="M14 44Q20 14 52 16Q72 18 80 34M84 12V36H60M86 56Q80 86 48 84Q28 82 20 66M16 88V64H40" stroke="#35d6e8" stroke-width="10"/></g>`,
+    'music-note': `<path d="M36 76V20L82 10V66" fill="none" stroke="#2b2420" stroke-width="20" stroke-linejoin="round"/><ellipse cx="25" cy="78" rx="21" ry="17" fill="#2b2420"/><ellipse cx="71" cy="68" rx="21" ry="17" fill="#2b2420"/>
+      <path d="M36 76V20L82 10V66" fill="none" stroke="var(--note, #ff5fb8)" stroke-width="10" stroke-linejoin="round"/><ellipse cx="25" cy="78" rx="15" ry="11" fill="var(--note, #ff5fb8)"/><ellipse cx="71" cy="68" rx="15" ry="11" fill="var(--note, #ff5fb8)"/>`,
+
     // Party tricks, New Year's set. These keep their own colours.
     'trick-firecracker': `<path d="M61 30Q66 12 82 17" fill="none" stroke="#5b4636" stroke-width="6" stroke-linecap="round"/>
       <path d="M84 3L88 12L98 13L90 20L93 30L84 25L75 30L77 20L70 13L80 12Z" fill="#ffd23f" stroke="#e8871e" stroke-width="3" stroke-linejoin="round"/>

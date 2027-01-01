@@ -329,6 +329,7 @@
   .set-icon { width: 1.6em; height: 1.6em; margin: -0.4em 0; vertical-align: middle; }
   /* A dance floor: every square slowly fades through its own colours, lighter
      ones on light squares and deeper ones on dark squares. Never flashes. */
+  body.set-disco .rich-art .gold { filter: none; }
   body.set-disco .board { --light-sq: #ffb3de; --dark-sq: #7a5cc9; --last-move: #ffd23f; --legal-dot: rgba(36, 12, 84, 0.55); border-color: #ff4fb0; box-shadow: 0 0 22px 3px rgba(214, 80, 220, 0.55); }
   body.set-disco .sq:not(.last-move):not(.win) { animation: lightFloor 14s linear infinite; }
   body.set-disco .sq.dark:not(.last-move):not(.win) { animation-name: darkFloor; }
@@ -485,8 +486,8 @@
 </head>
 <body>
 <!-- Raise the number when chess-pieces.js changes, so nobody is left with an old saved copy. Same for sounds.js. -->
-<script src="../chess-pieces.js?v=19"></script>
-<script src="../sounds.js?v=4"></script>
+<script src="../chess-pieces.js?v=20"></script>
+<script src="../sounds.js?v=5"></script>
 <script>window.Sounds = window.Sounds || { play() {}, setMuted() {}, isMuted: () => true };   // no sound file, no sound, but the game still works</script>
 
 <div class="page">
@@ -830,7 +831,8 @@
   }
 
   // A piece hit by a red packet but too strong to die: gold rains on it, money
-  // circles it, and it dances until its turns run out.
+  // circles it, and it dances until its turns run out. In the disco set, a piece
+  // caught in the queen's spotlight, with music notes instead.
   // `at` is its square, so a redrawn board carries on with the same dance.
   const richPieces = new Map();
   let lastDance = null;
@@ -846,22 +848,24 @@
     };
     const gold = (count) => Array.from({ length: count }, (_, i) => `<use class="gold" href="#${i % 3 === 1 ? 'trick-ingot' : 'coin'}" x="-13" y="-13" width="26" height="26"/>`).join('');
     const body = el.querySelector('.sprite');
-    const back = art(gold(5));
-    const front = art(gold(5) + `<text class="rich-turns" x="50">${turns}</text>`);
+    const isDisco = chessSet === 'disco';
+    const music = (first) => [0, 1, 2].map((i) => `<use class="gold" href="#music-note" style="--note:${DISCO_COLORS[first + i]}" x="-12" y="-12" width="24" height="24"/>`).join('');
+    const back = art(isDisco ? '<path d="M38 -30H62L98 92H2Z" fill="#fff3a8" opacity="0.45"/><ellipse cx="50" cy="92" rx="48" ry="11" fill="#fff3a8" opacity="0.7"/>' + music(0) : gold(5));
+    const front = art((isDisco ? music(2) : gold(5)) + `<text class="rich-turns" x="50">${turns}</text>`);
     body.before(back);
     body.after(front);
     el.classList.add('rich');
-    const notes = Array.from({ length: 4 }, () => clothNote(back, 30, 17));
+    const notes = Array.from({ length: isDisco ? 0 : 4 }, () => clothNote(back, 30, 17));
     const old = richPieces.get(at);
     if (old) notes.forEach((note, i) => note.takeOver(old.notes[i]));
-    const rich = { el, body, back, front, notes, gold: [back, front].flatMap((svg) => [...svg.querySelectorAll('.gold')]), number: front.querySelector('.rich-turns') };
+    const rich = { el, isDisco, body, back, front, notes, gold: [back, front].flatMap((svg) => [...svg.querySelectorAll('.gold')]), number: front.querySelector('.rich-turns') };
     danceRich(rich, performance.now(), 16);
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     richPieces.set(at, rich);
     if (richPieces.size === 1 && !old) { lastDance = null; requestAnimationFrame(danceAll); }
   }
 
-  function danceRich({ body, back, front, notes, gold, number }, now, ms) {
+  function danceRich({ isDisco, body, back, front, notes, gold, number }, now, ms) {
     // Hops from side to side on the beat, squashing as it lands, with a twirl every fourth hop.
     const BEAT = 380, beat = now / BEAT, hop = Math.sin(Math.PI * (beat % 1)), side = Math.floor(beat) % 2 ? 1 : -1;
     const twirl = Math.floor(beat) % 4 === 3 ? Math.cos(2 * Math.PI * (beat % 1)) : 1, squash = 0.1 * (1 - hop) ** 3;
@@ -869,6 +873,12 @@
     body.style.transformOrigin = '50% 90%';
     body.style.transform = move;
     gold.forEach((el, i) => {
+      if (isDisco) {   // music notes float up on both sides
+        const rise = (now / 1500 + i * 0.21) % 1;
+        el.setAttribute('transform', `translate(${(i % 2 ? 90 : 8) + 8 * Math.sin(rise * 7 + i)} ${(75 - 95 * rise).toFixed(1)}) rotate(${(16 * Math.sin(rise * 9)).toFixed(0)})`);
+        el.setAttribute('opacity', Math.min(1, rise * 6, (1 - rise) * 4).toFixed(2));
+        return;
+      }
       const fall = (now / 1100 + i * 0.37) % 1, lane = (i * 7 + 3 * Math.floor(now / 1100 + i * 0.37)) % 10;
       el.setAttribute('transform', `translate(${(4 + lane * 10.2).toFixed(1)} ${(-50 + 145 * fall ** 1.4).toFixed(1)}) rotate(${((now / 4 + i * 70) % 360).toFixed(0)}) scale(${Math.max(0.2, Math.abs(Math.cos(now / 130 + i))).toFixed(2)} 1)`);
       el.setAttribute('opacity', Math.min(1, fall * 6, (1 - fall) * 6).toFixed(2));
@@ -904,10 +914,19 @@
     disco: {
       name: 'Disco',
       pieces: { P: 'piece-P-disco', N: 'piece-N-disco', B: 'piece-B-disco', R: 'piece-R-disco', Q: 'piece-Q-disco', K: 'king-disco' },
-      tricks: null,   // party tricks still to come
+      rules: 'Every piece can use its trick once per game, instead of a normal move. Pawns share 3 conga lines. A promoted pawn gets the trick of its new piece. Tricks never take a king.',
+      tricks: {   // what they do is in DISCO
+        P: { icon: '💃', sprite: 'trick-conga', piece: 'Pawn', name: 'Conga line', uses: 3, hint: 'click the square in front', text: 'dances one step forward together with all your pawns beside it in an unbroken line, in a single turn. Blocked pawns stay behind, and it never goes onto the last row. Works 3 times per game' },
+        N: { icon: '🌙', sprite: 'moon', piece: 'Knight', name: 'Moonwalk', hint: 'click the piece to take', text: 'takes a piece, then moonwalks back to where it started' },
+        B: { icon: '⚡', sprite: 'trick-laser', piece: 'Bishop', name: 'Laser light', hint: 'click the piece to zap', text: 'fires a diagonal laser that bounces off the edges of the board up to 3 times and destroys the first enemy it reaches. Your own pieces and kings block it, and so does a corner' },
+        R: { icon: '🔊', sprite: 'trick-bass', piece: 'Rook', name: 'Bass drop', hint: 'click the rook to drop it', text: 'pushes every piece touching it one square away, yours too, if there is room. Enemies pushed off the board are gone, but kings hold on' },
+        Q: { icon: '🔦', sprite: 'trick-spotlight', piece: 'Queen', name: 'Spotlight', hint: 'click the queen to start the show', text: 'makes every enemy touching her dance on the spot for 2 turns, except the king (they still guard squares)' },
+        K: { icon: '🔄', sprite: 'trick-swap', piece: 'King', name: 'Dance swap', hint: 'click the piece to swap with', text: 'swaps places with any of your pieces, even to get out of check' },
+      },
     },
     newyear: {
       name: "New Year's",
+      rules: 'Every piece can use its trick once per game, instead of a normal move, but rooks and queens can earn it again. Pawns share 4 firecrackers, plus one more for a pawn brought back to life. A promoted pawn gets the trick of its new piece. Tricks never take a king.',
       pieces: { P: 'piece-P-coin', N: 'piece-N-lantern', B: 'piece-B-beer', R: 'piece-R-firework', Q: 'queen-crown', K: 'king-ingot' },   // drawings that replace the usual ones, except for a bot
       tricks: {
         P: { icon: '🧨', sprite: 'trick-firecracker', piece: 'Pawn', name: 'Firecracker', uses: 4, text: 'blows itself up with every enemy piece touching it, except the king. Works 4 times per game' },
@@ -1190,6 +1209,7 @@
     const piece = bd[idx(r, c)];
     if (!tricks || !piece || piece.frozen || !usesLeft(tricks, piece)) return [];
     const { color, type } = piece;
+    if (chessSet === 'disco') return DISCO[type].aims(bd, { r, c }).map((to) => ({ ...to, trick: 'disco' }));
     const moves = [];
     const add = (rr, cc) => moves.push({ r: rr, c: cc, trick: type });
     if (type === 'P') {
@@ -1248,6 +1268,115 @@
     });
   }
 
+  // The disco set's tricks, by piece. aims(bd, from) lists the squares to click,
+  // play(next, from, to, bd) changes the copied board `next` and returns what
+  // died, and show(from, to) is the animation.
+  const pieceAt = (bd, q) => (inBounds(q.r, q.c) ? bd[idx(q.r, q.c)] : null);
+  const around = (q) => KING_D.map(([dr, dc]) => ({ r: q.r + dr, c: q.c + dc, dr, dc }));
+  const isPrey = (p, color) => !!p && p.color !== color && p.type !== 'K';
+
+  // The pawns in an unbroken row with this one that have room to step forward.
+  function congaLine(bd, from) {
+    const { color } = pieceAt(bd, from), dr = color === 'w' ? -1 : 1;
+    const isPawn = (c) => { const p = pieceAt(bd, { r: from.r, c }); return !!p && p.color === color && p.type === 'P' && !p.frozen; };
+    let first = from.c, last = from.c;
+    while (isPawn(first - 1)) first--;
+    while (isPawn(last + 1)) last++;
+    const ahead = from.r + dr, line = [];
+    if (ahead === 0 || ahead === 7) return line;
+    for (let c = first; c <= last; c++) if (!bd[idx(ahead, c)]) line.push({ r: from.r, c, to: { r: ahead, c } });
+    return line;
+  }
+
+  // Follows a laser until it meets a piece, a corner or its last bounce.
+  // Returns the corners of its path, ending on the piece, or null.
+  const LASER_BOUNCES = 3;
+  function laserPath(bd, from, dr, dc) {
+    let { r, c } = from, bounces = 0;
+    if (!inBounds(r + dr, c + dc)) return null;
+    const path = [{ r, c }];
+    for (;;) {
+      const offRow = r + dr < 0 || r + dr > 7, offCol = c + dc < 0 || c + dc > 7;
+      if (offRow || offCol) {
+        if ((offRow && offCol) || ++bounces > LASER_BOUNCES) return null;
+        path.push({ r, c });
+        if (offRow) dr = -dr; else dc = -dc;
+      }
+      r += dr; c += dc;
+      if (bd[idx(r, c)]) return [...path, { r, c }];
+    }
+  }
+
+  // Where a bass drop sends each piece around the rook; `to` is null for an
+  // enemy that falls off the board. Pieces with no room aren't listed.
+  function bassPushes(bd, from) {
+    const { color } = pieceAt(bd, from), pushes = [];
+    for (const { r, c, dr, dc } of around(from)) {
+      const p = pieceAt(bd, { r, c }), to = { r: r + dr, c: c + dc };
+      if (!p) continue;
+      if (!inBounds(to.r, to.c)) { if (isPrey(p, color)) pushes.push({ r, c, dr, dc, to: null }); continue; }
+      if (bd[idx(to.r, to.c)] || (p.type === 'P' && (to.r === 0 || to.r === 7))) continue;   // pawns can't stand on the end rows
+      pushes.push({ r, c, dr, dc, to });
+    }
+    return pushes;
+  }
+
+  const SPOTLIGHT_ROUNDS = 2;
+  const spotlit = (bd, from) => around(from).filter((q) => isPrey(pieceAt(bd, q), pieceAt(bd, from).color));
+
+  const DISCO = {
+    P: {
+      aims: (bd, from) => { const line = congaLine(bd, from); return line.length > 1 ? line.filter((q) => q.c === from.c).map((q) => q.to) : []; },
+      play: (next, from, to, bd) => { for (const q of congaLine(bd, from)) { next[idx(q.to.r, q.to.c)] = bd[idx(q.r, q.c)]; next[idx(q.r, q.c)] = null; } return []; },
+      show: (from) => danceConga(from),
+    },
+    N: {
+      aims: (bd, from) => KNIGHT_D.map(([dr, dc]) => ({ r: from.r + dr, c: from.c + dc })).filter((q) => isPrey(pieceAt(bd, q), pieceAt(bd, from).color)),
+      play: (next, from, to, bd) => { next[idx(to.r, to.c)] = null; return [bd[idx(to.r, to.c)]]; },
+      show: (from, to) => moonwalk(from, to),
+    },
+    B: {
+      aims: (bd, from) => {
+        const found = new Map();   // two beams can reach the same piece; keep the shorter one
+        for (const [dr, dc] of BISHOP_D) {
+          const path = laserPath(bd, from, dr, dc), end = path && path[path.length - 1];
+          if (!end || (end.r === from.r && end.c === from.c) || !isPrey(pieceAt(bd, end), pieceAt(bd, from).color)) continue;
+          const old = found.get(idx(end.r, end.c));
+          if (!old || old.path.length > path.length) found.set(idx(end.r, end.c), { ...end, path });
+        }
+        return [...found.values()];
+      },
+      play: (next, from, to, bd) => { next[idx(to.r, to.c)] = null; return [bd[idx(to.r, to.c)]]; },
+      show: (from, to) => fireLaser(from, to),
+    },
+    R: {
+      aims: (bd, from) => (bassPushes(bd, from).length ? [from] : []),
+      play: (next, from, to, bd) => {
+        const pushes = bassPushes(bd, from);
+        for (const q of pushes) next[idx(q.r, q.c)] = null;
+        for (const q of pushes) if (q.to) next[idx(q.to.r, q.to.c)] = bd[idx(q.r, q.c)];
+        return pushes.filter((q) => !q.to).map((q) => bd[idx(q.r, q.c)]);
+      },
+      show: (from) => dropBass(from),
+    },
+    Q: {
+      aims: (bd, from) => (spotlit(bd, from).length ? [from] : []),
+      play: (next, from, to, bd) => {
+        for (const q of spotlit(bd, from)) next[idx(q.r, q.c)] = { ...bd[idx(q.r, q.c)], frozen: Math.max(SPOTLIGHT_ROUNDS, bd[idx(q.r, q.c)].frozen || 0) };
+        return [];
+      },
+      show: (from) => shineSpotlight(from),
+    },
+    K: {
+      aims: (bd, from) => bd.flatMap((p, i) => {
+        const q = { r: Math.floor(i / 8), c: i % 8 };
+        return p && p.color === pieceAt(bd, from).color && p.type !== 'K' && !(p.type === 'P' && (from.r === 0 || from.r === 7)) ? [q] : [];
+      }),
+      play: (next, from, to, bd) => { next[idx(to.r, to.c)] = next[idx(from.r, from.c)]; next[idx(from.r, from.c)] = bd[idx(to.r, to.c)]; return []; },
+      show: (from, to) => danceSwap(from, to),
+    },
+  };
+
   const BARRAGE_WAKES_AT = 5;   // pieces that have to die, from either side, for each barrage
   const FROZEN_ROUNDS = 4;
 
@@ -1263,6 +1392,7 @@
 
   // Some tricks only wake up once enough pieces have died.
   function isAwake(bd, piece) {
+    if (chessSet !== 'newyear') return true;
     return piece.type === 'Q' ? barrageCharge(bd, piece) >= BARRAGE_WAKES_AT : piece.type === 'K' ? deadPawns(piece.color) > 0 : true;
   }
 
@@ -1273,7 +1403,7 @@
   // News for the strip under the board when a queen becomes ready to fire.
   function barrageNews(before, after) {
     const ready = (bd) => bd.filter((p) => p && p.type === 'Q' && usesLeft(tricksLeft, p) && isAwake(bd, p)).length;
-    if (!tricksLeft || deadCount(after) <= deadCount(before) || ready(after) <= ready(before)) return '';
+    if (chessSet !== 'newyear' || !tricksLeft || deadCount(after) <= deadCount(before) || ready(after) <= ready(before)) return '';
     return deadCount(before) < BARRAGE_WAKES_AT ? `🧧 ${BARRAGE_WAKES_AT} pieces have died: Red packet barrage is awake!`
       : `🧧 ${BARRAGE_WAKES_AT} more pieces have died: Red packet barrage is charged again!`;
   }
@@ -1311,7 +1441,7 @@
   // picked one move at a time: first every `via`, then where to go from there.
   function trickChoices() {
     const all = legalTricksFor(board, ...selected);
-    if (board[idx(...selected)].type !== 'B') return all;
+    if (chessSet !== 'newyear' || board[idx(...selected)].type !== 'B') return all;
     if (firstStop) return all.filter((m) => m.via.r === firstStop.r && m.via.c === firstStop.c);
     const stops = new Map(all.map(({ via }) => [idx(via.r, via.c), { ...via, trick: 'B', isFirst: true }]));
     return [...stops.values()];
@@ -1343,9 +1473,10 @@
     return piece.type === 'P' ? tricks[piece.color].P : piece.spent ? 0 : 1;   // a queen is never spent, see barrageCharge()
   }
 
-  // The shared firecrackers after a move. A pawn brought back by the king
-  // comes with one of its own.
+  // The pawns' shared tricks after a move. A pawn brought back by the king
+  // comes with a firecracker of its own.
   function tricksAfter(tricks, piece, to) {
+    if (to.trick === 'disco' && piece.type === 'P') return { ...tricks, [piece.color]: { ...tricks[piece.color], P: tricks[piece.color].P - 1 } };
     if (to.trick !== 'P' && to.trick !== 'K') return tricks;
     const { P } = tricks[piece.color];
     return { ...tricks, [piece.color]: { ...tricks[piece.color], P: to.trick === 'P' ? P - 1 : P + 1 } };
@@ -1419,6 +1550,8 @@
     const piece = to.trick ? { ...bd[idx(from.r, from.c)], spent: true } : bd[idx(from.r, from.c)];
     next[idx(from.r, from.c)] = piece;
     let captured = next[idx(to.r, to.c)];
+
+    if (to.trick === 'disco') return { allCaptured: DISCO[piece.type].play(next, from, to, bd), next };
 
     if (to.trick === 'P') {
       const victims = blastVictims(bd, from.r, from.c).map((q) => idx(q.r, q.c));
@@ -1562,7 +1695,7 @@
   // be forced, but it can happen.)
   function isInsufficientMaterial(bd) {
     // Not over while a king can still bring back a pawn.
-    if (bd.some((p) => p && p.type === 'K' && usesLeft(tricksLeft, p) && deadPawns(p.color))) return false;
+    if (chessSet === 'newyear' && bd.some((p) => p && p.type === 'K' && usesLeft(tricksLeft, p) && deadPawns(p.color))) return false;
     const extras = [];
     bd.forEach((p, i) => {
       if (p && p.type !== 'K') extras.push({ type: p.type, shade: (Math.floor(i / 8) + i % 8) % 2 });
@@ -1699,13 +1832,14 @@
     const t = CHESS_SETS[chessSet].tricks[type];
     const left = usesLeft(tricksLeft, piece);
     const title = `${t.icon} ${t.name}${t.uses && left ? ` (${left} left)` : ''}: `;
-    const charge = type === 'Q' ? barrageCharge(board, piece) : 0;
-    if (frozen) trickTextEl.textContent = `🤑 Blinded by cash! This piece is too busy dancing to move for ${frozen === 1 ? 'this turn' : `${frozen} turns`}.`;
-    else if (type === 'R' && !left) trickTextEl.textContent = `${title}used. Fuel it up by taking ${piece.fuel ? '1 more piece' : `${FUEL_NEEDED} pieces`} with this rook`;
+    const isNewYear = chessSet === 'newyear';
+    const charge = isNewYear && type === 'Q' ? barrageCharge(board, piece) : 0;
+    if (frozen) trickTextEl.textContent = `${isNewYear ? '🤑 Blinded by cash!' : '🕺 Caught in the spotlight!'} This piece is too busy dancing to move for ${frozen === 1 ? 'this turn' : `${frozen} turns`}.`;
+    else if (isNewYear && type === 'R' && !left) trickTextEl.textContent = `${title}used. Fuel it up by taking ${piece.fuel ? '1 more piece' : `${FUEL_NEEDED} pieces`} with this rook`;
     else if (!left) trickTextEl.textContent = title + (t.uses ? 'all used up' : `this ${t.piece.toLowerCase()} has already used it`);
-    else if (type === 'Q' && charge < BARRAGE_WAKES_AT) trickTextEl.textContent = `${title}${piece.firedAt ? `charging until ${BARRAGE_WAKES_AT} more` : `asleep until ${BARRAGE_WAKES_AT}`} pieces have died (${charge} so far)`;
+    else if (isNewYear && type === 'Q' && charge < BARRAGE_WAKES_AT) trickTextEl.textContent = `${title}${piece.firedAt ? `charging until ${BARRAGE_WAKES_AT} more` : `asleep until ${BARRAGE_WAKES_AT}`} pieces have died (${charge} so far)`;
     else if (!isAwake(board, piece)) trickTextEl.textContent = title + 'asleep until one of your pawns has died';
-    else if (trickMode) trickTextEl.textContent = title + (type === 'P' ? 'click the pawn to light it' : type === 'Q' ? 'click an arrow to choose the direction' : type === 'B' ? (firstStop ? 'now click where it goes second' : 'click where it goes first') : 'click a purple square');
+    else if (trickMode) trickTextEl.textContent = title + (t.hint ? t.hint : type === 'P' ? 'click the pawn to light it' : type === 'Q' ? 'click an arrow to choose the direction' : type === 'B' ? (firstStop ? 'now click where it goes second' : 'click where it goes first') : 'click a purple square');
     else if (type === 'R' && (piece.fueled || piece.fuel)) {
       trickTextEl.textContent = (piece.fueled ? '💥 Fueled up! You can use Firework again.' : title + 'ready.')
         + (piece.fuel ? ' Careful, one more piece taken and it is overfueled!' : '');
@@ -2472,7 +2606,209 @@
     return svg;
   }
 
+  // ---- Disco shows. They move the real pieces around, except where noted. ----
+  const pieceElOn = (q) => boardEl.children[idx(q.r, q.c)].querySelector('.piece');
+  const DISCO_COLORS = ['#ff5fb8', '#35d6e8', '#ffe27a', '#9a6bff', '#8df07a'];
+
+  // Like trickArt(), but leaves the piece where it is.
+  function stageArt(from, html) {
+    const svg = trickArt(from);
+    pieceElOn(from).style.visibility = '';
+    svg.innerHTML = html;
+    return svg;
+  }
+
+  // Lifts a piece above the others and returns a function that places it, in squares and degrees.
+  function dancer(q) {
+    const el = pieceElOn(q), size = boardEl.children[0].getBoundingClientRect().width;
+    el.classList.remove('enlarged');
+    el.style.zIndex = 31;
+    return ({ x = 0, y = 0, turn = 0, sx = 1, sy = 1, opacity = 1 }) => {
+      el.style.transform = `translate(${(x * size).toFixed(1)}px, ${(y * size).toFixed(1)}px) rotate(${turn.toFixed(1)}deg) scale(${sx.toFixed(3)}, ${sy.toFixed(3)})`;
+      el.style.opacity = opacity;
+    };
+  }
+
+  // Music notes that float up, each from its own place. Returns draw(ms).
+  function musicNotes(svg, places, duration) {
+    const notes = places.map(([x, y], i) => {
+      const el = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+      el.setAttribute('href', '#music-note');
+      for (const [name, value] of [['x', -14], ['y', -14], ['width', 28], ['height', 28]]) el.setAttribute(name, value);
+      el.style.setProperty('--note', DISCO_COLORS[i % DISCO_COLORS.length]);
+      svg.appendChild(el);
+      return { el, x, y, start: duration * 0.55 * i / places.length };
+    });
+    return (ms) => notes.forEach(({ el, x, y, start }, i) => {
+      const t = Math.max(0, Math.min(1, (ms - start) / (duration * 0.45)));
+      el.setAttribute('transform', `translate(${(x + 14 * Math.sin(t * 7 + i)).toFixed(1)} ${(y - 85 * t).toFixed(1)}) rotate(${(18 * Math.sin(t * 9 + i)).toFixed(0)})`);
+      el.setAttribute('opacity', (Math.min(1, t * 8) * Math.min(1, (1 - t) * 4)).toFixed(2));
+    });
+  }
+
+  // Everyone sways left, right, left, and steps forward in time.
+  async function danceConga(from) {
+    const line = congaLine(board, from), dr = line[0].to.r - from.r, STEP = 260, STEPS = 4, END = STEP * STEPS;
+    const dancers = line.map(dancer);
+    const drawNotes = musicNotes(stageArt(from, ''), line.flatMap((q) => [0, 1].map((k) => [(q.c - from.c) * 100 + 25 + 50 * k, 40 + dr * 50])), END);
+    Sounds.play('conga', { step: STEP, steps: STEPS });
+    await playFrames(END, (ms) => {
+      const beat = Math.min(ms / STEP, STEPS - 0.0001), hop = Math.sin(Math.PI * (beat % 1)), side = Math.floor(beat) % 2 ? 1 : -1;
+      const forward = (Math.floor(beat) + between(beat % 1, 0, 1)) / STEPS;
+      dancers.forEach((place, i) => {
+        const wave = i % 2 ? -side : side;   // neighbours lean opposite ways
+        place({ x: 0.06 * wave * hop, y: dr * forward - 0.16 * hop, turn: 15 * wave * hop, sx: 1 - 0.06 * hop, sy: 1 + 0.06 * hop });
+      });
+      drawNotes(ms);
+    });
+  }
+
+  // Leaps over, takes the piece, then slides back with its feet on the floor.
+  async function moonwalk(from, to) {
+    const HIT = 420, BACK = 760, END = 1900, dx = to.c - from.c, dy = to.r - from.r;
+    const place = dancer(from), victim = board[idx(to.r, to.c)];
+    const drawNotes = musicNotes(stageArt(from, ''), [0.9, 0.7, 0.5, 0.3, 0.1].map((t) => [50 + dx * 100 * t, 40 + dy * 100 * t]), END - BACK);
+    let isHit = false;
+    Sounds.play('moonwalk', { hit: HIT, back: BACK, end: END });
+    await playFrames(END, (ms) => {
+      if (ms >= HIT && !isHit) {
+        isHit = true;
+        pieceElOn(to).style.visibility = 'hidden';
+        playCaptureBurst(to, victim.type);
+        Sounds.play('capture', { size: captureSizeScale(victim.type) });
+      }
+      const go = between(ms, 0, HIT), glide = Math.max(0, Math.min(1, (ms - BACK) / (END - BACK)));
+      const steps = glide * 4, at = ms < BACK ? go : 1 - (Math.floor(steps) + between(steps % 1, 0, 0.8)) / 4;   // four long slides
+      const spin = between(ms, END - 300, END);   // and a spin to finish
+      place({
+        x: dx * at, y: dy * at - (ms < HIT ? 0.5 * Math.sin(Math.PI * go) : 0), turn: glide > 0 ? 9 * Math.sin(Math.PI * (steps % 1)) * (dx < 0 ? -1 : 1) : 0,
+        sx: (1 + 0.25 * (1 - glide)) * (spin > 0 && spin < 1 ? Math.cos(2 * Math.PI * spin) : 1), sy: 1 + 0.25 * (1 - glide),
+      });
+      drawNotes(ms - BACK);
+    });
+  }
+
+  // The lamp charges up, then the beam shoots along its path and bounces.
+  async function fireLaser(from, to) {
+    const at = (q) => [(q.c - from.c) * 100 + 50, (q.r - from.r) * 100 + 50];
+    const points = to.path.map(at), d = 'M' + points.map((p) => p.join(' ')).join('L');
+    const lengths = points.slice(1).map((p, i) => Math.hypot(p[0] - points[i][0], p[1] - points[i][1]));
+    const total = lengths.reduce((a, b) => a + b, 0), FIRE = 480, HIT = FIRE + 200 + total * 0.45, END = HIT + 620;
+    const corners = points.slice(1, -1).map(([x, y], i) => ({ x, y, time: FIRE + (HIT - FIRE) * lengths.slice(0, i + 1).reduce((a, b) => a + b, 0) / total }));
+    const svg = stageArt(from, `<circle class="charge" cx="50" cy="50" fill="#ff8fd0"/>
+      ${[['#ff3fa4', 26, 0.35], ['#ff3fa4', 13, 0.9], ['#fff', 5, 1]].map(([color, width, opacity]) => `<path class="beam" d="${d}" fill="none" stroke="${color}" stroke-width="${width}" opacity="${opacity}" stroke-linejoin="round" stroke-dasharray="${total} ${total}"/>`).join('')}
+      ${corners.map(({ x, y }) => `<path class="spark" d="M0 -46L9 -11L44 -14L15 6L28 40L0 18L-28 40L-15 6L-44 -14L-9 -11Z" fill="#ffe96b" data-at="${x} ${y}"/>`).join('')}`);
+    const [charge, beams, sparks] = [svg.querySelector('.charge'), [...svg.querySelectorAll('.beam')], [...svg.querySelectorAll('.spark')]];
+    const place = dancer(from), victim = board[idx(to.r, to.c)];
+    let isHit = false;
+    Sounds.play('laser', { fire: FIRE, hit: HIT });
+    await playFrames(END, (ms) => {
+      const power = between(ms, 0, FIRE), over = between(ms, HIT + 80, HIT + 420);
+      const shake = ms < FIRE ? 0.03 * power * Math.sin(ms / 12) : 0;
+      place({ x: shake, sx: 1 + 0.15 * power * (1 - over), sy: 1 + 0.15 * power * (1 - over) });
+      charge.setAttribute('r', 48 * power);
+      charge.setAttribute('opacity', 0.55 * power * (1 - over));
+      const gone = Math.max(0, Math.min(1, (ms - FIRE) / (HIT - FIRE)));
+      for (const beam of beams) {
+        beam.setAttribute('stroke-dashoffset', total * (1 - gone));
+        beam.style.opacity = gone > 0 ? beam.getAttribute('opacity') * (1 - over) : 0;
+      }
+      corners.forEach(({ x, y, time }, i) => {
+        const since = ms - time, size = since > 0 ? Math.sin(Math.PI * Math.min(1, since / 380)) : 0;
+        sparks[i].setAttribute('transform', `translate(${x} ${y}) rotate(${ms / 3}) scale(${size.toFixed(2)})`);
+      });
+      if (ms >= HIT && !isHit) {
+        isHit = true;
+        pieceElOn(to).style.visibility = 'hidden';
+        playCaptureBurst(to, victim.type);
+        Sounds.play('capture', { size: captureSizeScale(victim.type) });
+      }
+    });
+  }
+
+  // The speakers pump faster and faster, then the drop pushes everyone away.
+  async function dropBass(from) {
+    const DROP = 820, END = DROP + 850, pushes = bassPushes(board, from), place = dancer(from), pushed = pushes.map(dancer);
+    const svg = stageArt(from, DISCO_COLORS.slice(0, 4).map((color) => `<circle class="ring" cx="50" cy="50" fill="none" stroke="${color}"/>`).join(''));
+    const rings = [...svg.querySelectorAll('.ring')];
+    Sounds.play('bassdrop', { drop: DROP });
+    await playFrames(END, (ms) => {
+      const wind = Math.min(1, ms / DROP), since = ms - DROP;
+      const pump = since < 0 ? 0.16 * wind * Math.abs(Math.sin(22 * wind ** 1.8)) : 0.5 * Math.exp(-since / 130) * Math.cos(since / 45);
+      place({ sx: 1 + pump, sy: 1 - pump * 0.6 + (since < 0 ? 0.12 * wind : 0) });
+      rings.forEach((ring, i) => {
+        const t = Math.max(0, Math.min(1, (since - i * 90) / 480));
+        ring.setAttribute('r', 30 + 200 * (1 - (1 - t) ** 2));
+        ring.setAttribute('stroke-width', 22 * (1 - t));
+        ring.setAttribute('opacity', since > i * 90 ? 1 - t : 0);
+      });
+      const slide = since < 0 ? 0 : 1 - (1 - Math.min(1, since / 420)) ** 3;
+      pushes.forEach(({ dr, dc, to }, i) => {
+        if (to) { pushed[i]({ x: dc * slide, y: dr * slide - 0.25 * Math.sin(Math.PI * slide), turn: 20 * Math.sin(Math.PI * slide) * (dc || 1) }); return; }
+        const fall = since < 0 ? 0 : Math.min(1, since / 750);   // off the dance floor
+        pushed[i]({ x: dc * 2.2 * fall, y: dr * 2.2 * fall - 0.9 * Math.sin(Math.PI * fall), turn: 540 * fall * (dc || 1), sx: 1 - 0.5 * fall, sy: 1 - 0.5 * fall, opacity: 1 - between(fall, 0.5, 1) });
+      });
+      const shake = since > 0 ? 9 * Math.exp(-since / 150) * Math.sin(since / 15) : 0;
+      boardEl.style.transform = Math.abs(shake) > 0.2 ? `translate(${(shake * 0.4).toFixed(1)}px, ${shake.toFixed(1)}px)` : '';
+    });
+    boardEl.style.transform = '';
+  }
+
+  // The lights go out, one lamp finds the queen, and then everyone around her.
+  async function shineSpotlight(from) {
+    const LIGHT = 760, END = 2300, targets = spotlit(board, from);
+    const top = -from.r * 100 - 60;
+    const beam = (x, y, color) => `<g class="beam" opacity="0"><path d="M${x * 0.5 + 25} ${top}L${x + 56} ${y + 82}H${x - 56}Z" fill="${color}" opacity="0.28"/><ellipse cx="${x}" cy="${y + 82}" rx="56" ry="17" fill="${color}" opacity="0.55"/></g>`;
+    const svg = trickArt(from);
+    svg.innerHTML = `<rect class="sky" x="${-from.c * 100}" y="${-from.r * 100}" width="800" height="800" fill="#150a2e" opacity="0"/>
+      ${targets.map((q, i) => beam((q.c - from.c) * 100 + 50, (q.r - from.r) * 100, DISCO_COLORS[i % DISCO_COLORS.length])).join('')}${beam(50, 0, '#fff6c9')}
+      <g class="queen"><use href="#piece-Q-disco" x="10" y="10" width="80" height="80"/></g>`;
+    const sky = svg.querySelector('.sky'), queen = svg.querySelector('.queen'), beams = [...svg.querySelectorAll('.beam')];
+    const own = beams.pop();
+    const drawNotes = musicNotes(svg, [[10, 20], [90, 20], [30, 0], [75, -5], [50, 10]], END - 300);
+    for (const q of targets) pieceElOn(q).style.zIndex = 32;   // in the light, above the dark
+    for (const q of targets) pieceElOn(q).style.visibility = 'hidden';
+    let areDancing = false;
+    Sounds.play('spotlight', { light: LIGHT, end: END });
+    await playFrames(END, (ms) => {
+      const over = between(ms, END - 350, END);
+      sky.setAttribute('opacity', 0.7 * between(ms, 0, 250) * (1 - over));
+      own.setAttribute('opacity', between(ms, 100, 180) * (1 - over));
+      beams.forEach((el, i) => el.setAttribute('opacity', between(ms, LIGHT + i * 60, LIGHT + i * 60 + 100) * (1 - over)));
+      const beat = ms / 240, hop = Math.abs(Math.sin(Math.PI * beat)) * (1 - over), spin = between(ms, 350, LIGHT);
+      queen.setAttribute('transform', `translate(50 ${90 - 14 * hop}) rotate(${(8 * Math.sin(Math.PI * beat) * (1 - over)).toFixed(1)}) scale(${((spin > 0 && spin < 1 ? Math.cos(4 * Math.PI * spin) : 1) * (1 + 0.2 * (1 - over))).toFixed(3)} ${(1 + 0.2 * (1 - over)).toFixed(3)}) translate(-50 -90)`);
+      if (ms >= LIGHT && !areDancing) {
+        areDancing = true;
+        for (const q of targets) {
+          const el = pieceElOn(q);
+          for (const art of el.querySelectorAll('.rich-art')) art.remove();
+          drawRich(el, Math.max(SPOTLIGHT_ROUNDS, board[idx(q.r, q.c)].frozen || 0), idx(q.r, q.c));
+        }
+      }
+      if (ms >= 200) for (const q of targets) pieceElOn(q).style.visibility = '';
+      drawNotes(ms);
+    });
+  }
+
+  // Both dance round the middle, half a turn, and end up in each other's place.
+  async function danceSwap(from, to) {
+    const END = 1300, dx = to.c - from.c, dy = to.r - from.r, far = Math.hypot(dx, dy), bulge = Math.min(0.5, 0.9 / far);
+    const king = dancer(from), other = dancer(to);
+    const drawNotes = musicNotes(stageArt(from, ''), [0, 0.25, 0.5, 0.75, 1].map((t) => [50 + dx * 100 * t, 40 + dy * 100 * t]), END);
+    Sounds.play('swap', { end: END });
+    await playFrames(END, (ms) => {
+      const go = between(ms, 0, END), out = Math.sin(Math.PI * go) * bulge, twirl = Math.cos(4 * Math.PI * go), big = 1 + 0.25 * Math.sin(Math.PI * go);
+      king({ x: dx * go - dy * out, y: dy * go + dx * out, sx: twirl * big, sy: big });
+      other({ x: -dx * go + dy * out, y: -dy * go - dx * out, sx: twirl * big, sy: big });
+      drawNotes(ms);
+    });
+  }
+
   async function animateTrick(from, to) {
+    if (to.trick === 'disco') {
+      await DISCO[board[idx(from.r, from.c)].type].show(from, to);
+      return;
+    }
     const pieceElAt = (q) => boardEl.children[idx(q.r, q.c)].querySelector('.piece');
     const explode = async (squares) => {
       for (const q of squares) {
@@ -2565,7 +2901,7 @@
     firstStop = null;
     lastTrick = null;
     if (to.trick) {
-      const t = CHESS_SETS[chessSet].tricks[to.trick];
+      const t = CHESS_SETS[chessSet].tricks[piece.type];
       const who = mode === 'bot' ? 'You' : piece.color === 'w' ? 'White' : 'Black';
       lastTrick = `${t.icon} ${who} used ${t.name}!`;
     }
@@ -2577,7 +2913,7 @@
     lastMove = { from, to, promo: promoType };
     selected = null;
     legalForSelected = [];
-    if (!to.trick && piece.type === 'R' && allCaptured.length && usesTricks(piece)) fuelRook(to);
+    if (!to.trick && piece.type === 'R' && allCaptured.length && chessSet === 'newyear' && usesTricks(piece)) fuelRook(to);
     if (!overfueled) endTurn();
   }
 
@@ -3169,7 +3505,7 @@
     trickListEl.hidden = !tricks;
     trickListEl.innerHTML = tricks
       ? '<li><b>Party tricks</b>: select a piece, then "Use it". ' +
-        'Every piece can use its trick once per game, instead of a normal move, but rooks and queens can earn it again. Pawns share 4 firecrackers, plus one more for a pawn brought back to life. A promoted pawn gets the trick of its new piece. Tricks never take a king.' +
+        CHESS_SETS[chessSet].rules +
         (mode === 'bot' ? " The bot has no tricks and doesn't know about yours. Surprise it!" : '') + '</li>' +
         Object.values(tricks).map((t) => `<li>${t.icon} <b>${t.piece}, ${t.name}</b>: ${t.text}</li>`).join('')
       : '';
