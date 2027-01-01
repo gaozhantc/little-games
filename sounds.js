@@ -1,0 +1,245 @@
+// Sound effects for the Little Games, made from scratch with the browser's own
+// synthesizer, so there are no sound files to load.
+//
+//   Sounds.play('lantern', { puff: 520, land: 1700 })
+//
+// Times are in milliseconds after now, to line up with an animation that starts
+// at the same moment. Nothing plays until the player has touched the page (a
+// browser rule), or while the sound is off.
+window.Sounds = (() => {
+  const MUTE_KEY = 'little-games-muted';
+  const VOLUME = 1;
+
+  // The instruments. `at` is in seconds on the audio clock.
+  function instruments(ctx, out) {
+    const hiss = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+    const samples = hiss.getChannelData(0);
+    for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
+
+    // Quick rise to `gain`, then fades away over `length` seconds.
+    const shape = (at, length, gain, rise) => {
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, at);
+      g.gain.exponentialRampToValueAtTime(gain, at + rise);
+      g.gain.exponentialRampToValueAtTime(0.0001, at + Math.max(length, rise + 0.01));
+      g.connect(out);
+      return g;
+    };
+    // A note sliding from one pitch to another.
+    const tone = (at, length, from, to, gain, { wave = 'sine', rise = 0.004 } = {}) => {
+      const osc = ctx.createOscillator();
+      osc.type = wave;
+      osc.frequency.setValueAtTime(from, at);
+      osc.frequency.exponentialRampToValueAtTime(to, at + length);
+      osc.connect(shape(at, length, gain, rise));
+      osc.start(at);
+      osc.stop(at + length + 0.05);
+    };
+    // Rushing air, crackles and bangs: noise through a filter that slides from one pitch to another.
+    const noise = (at, length, from, to, gain, { filter = 'bandpass', q = 1, rise = 0.004 } = {}) => {
+      const source = ctx.createBufferSource(), f = ctx.createBiquadFilter();
+      source.buffer = hiss;
+      source.loop = true;
+      f.type = filter;
+      f.Q.value = q;
+      f.frequency.setValueAtTime(from, at);
+      f.frequency.exponentialRampToValueAtTime(to, at + length);
+      source.connect(f);
+      f.connect(shape(at, length, gain, rise));
+      source.start(at, Math.random());
+      source.stop(at + length + 0.05);
+    };
+    const some = (from, to) => from + Math.random() * (to - from);
+
+    const boom = (at, size = 1) => {
+      tone(at, 0.35 + 0.45 * size, 150, 34, 0.75 * size);
+      noise(at, 0.3 + 0.4 * size, 2200, 90, 0.7 * size, { filter: 'lowpass' });
+      noise(at, 0.06, 3000, 900, 0.35 * size, { filter: 'highpass' });
+    };
+    const crackle = (at, length, count, gain = 0.2) => {
+      for (let i = 0; i < count; i++) noise(at + length * (i + Math.random()) / count, some(0.015, 0.05), some(2500, 6500), 2000, gain * some(0.4, 1), { q: 2 });
+    };
+    const clink = (at, gain = 0.12) => {
+      const pitch = some(2100, 3100);
+      tone(at, 0.22, pitch, pitch * 0.995, gain);
+      tone(at, 0.12, pitch * 1.52, pitch * 1.51, gain * 0.6);
+    };
+    const coins = (at, length, count, gain) => { for (let i = 0; i < count; i++) clink(at + length * (i + Math.random() * 0.8) / count, gain); };
+    const bell = (at, pitch, length = 0.9, gain = 0.18) => {
+      tone(at, length, pitch, pitch, gain);
+      tone(at, length * 0.6, pitch * 2.01, pitch * 2, gain * 0.4);
+      tone(at, length * 0.3, pitch * 3.9, pitch * 3.9, gain * 0.2);
+    };
+    const tune = (at, pitches, gap, length, gain) => pitches.forEach((p, i) => bell(at + i * gap, p, length, gain));
+    const gong = (at, gain = 0.3) => [98, 147, 196.5, 263, 331, 410].forEach((p, i) => tone(at, 2.4 - i * 0.28, p * 1.02, p, gain / (1 + i * 0.6), { rise: 0.01 }));
+    const whoosh = (at, length, from, to, gain = 0.3) => noise(at, length, from, to, gain, { q: 0.9, rise: length * 0.45 });
+    const knock = (at, gain = 0.5) => {
+      tone(at, 0.09, 330, 150, gain);
+      noise(at, 0.03, 1900, 1100, gain * 0.8, { q: 1.5 });
+    };
+    const bubble = (at, gain = 0.12) => { const p = some(380, 900); tone(at, 0.07, p, p * 1.9, gain); };
+    const bubbles = (at, length, count, gain) => { for (let i = 0; i < count; i++) bubble(at + length * (i + Math.random()) / count, gain); };
+    return { tone, noise, boom, crackle, clink, coins, bell, tune, gong, whoosh, knock, bubbles };
+  }
+
+  // Notes of the Chinese five-note scale, low to high.
+  const SCALE = [523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1174.66, 1318.51];
+
+  // Every sound: k = the instruments, t = now in seconds, o = times from the page, turned into seconds.
+  const SOUNDS = {
+    move: (k, t) => k.knock(t, 1),
+    capture: (k, t, { size = 0.5 }) => { k.knock(t, 0.8); k.boom(t, 0.35 + 0.5 * size); k.crackle(t + 0.05, 0.3, 7, 0.16); },
+    check: (k, t) => { k.bell(t, 880, 0.5, 0.2); k.bell(t + 0.13, 698.46, 0.8, 0.2); },
+    win: (k, t) => { k.gong(t, 0.28); k.tune(t + 0.15, [0, 2, 3, 5, 3, 5, 7].map((i) => SCALE[i]), 0.13, 0.7, 0.17); k.crackle(t + 1, 0.9, 22, 0.14); },
+    lose: (k, t) => { k.tune(t, [659.25, 587.33, 493.88, 392], 0.24, 0.9, 0.18); k.tone(t + 0.96, 1, 130, 98, 0.25); },
+    draw: (k, t) => k.tune(t, [587.33, 587.33], 0.22, 0.7, 0.18),
+    awake: (k, t) => { k.tune(t, [0, 3, 5, 7].map((i) => SCALE[i]), 0.08, 0.7, 0.13); k.coins(t + 0.3, 0.3, 4, 0.06); },
+
+    // Pawn: the rope whips out, the fire races along it, and a string of bangs.
+    fuse: (k, t, { swing, burn }) => {
+      k.whoosh(t + swing * 0.15, swing * 0.5, 500, 2200, 0.5);
+      k.noise(t + swing * 0.62, 0.05, 3200, 1500, 0.8, { q: 1.2 });
+      k.noise(t + 0.05, swing + burn + 0.15, 3600, 7000, 0.3, { q: 0.7, rise: swing });
+      k.crackle(t + swing, burn + 0.15, 16, 0.4);
+    },
+    firecracker: (k, t, { count = 1 }) => {
+      k.boom(t, 0.85);
+      for (let i = 0; i < 5 + Math.min(count, 5); i++) k.boom(t + 0.07 + i * 0.065, 0.32);
+      k.crackle(t + 0.05, 0.75, 22, 0.25);
+    },
+
+    // Knight: two breaths, a soft glowing chord on the way, and a landing with a sigh.
+    lantern: (k, t, { puff, land }) => {
+      k.whoosh(t, 0.24, 300, 800, 0.3);
+      k.whoosh(t + 0.25, puff - 0.22, 380, 1300, 0.4);
+      k.tone(t, puff, 180, 420, 0.1, { rise: puff * 0.8 });
+      const flight = land - puff;
+      [0, 2, 4, 5, 7].forEach((n, i) => k.bell(t + puff + flight * i / 5.5, SCALE[n], 1.1, 0.16));
+      k.whoosh(t + puff, flight, 500, 350, 0.1);
+      k.knock(t + land, 0.3);
+      k.whoosh(t + land + 0.03, 0.35, 900, 250, 0.22);
+    },
+
+    // Bishop: fizz, a staggering run, and after the second move the morning.
+    beer: (k, t, { fizz, hit, last }) => {
+      k.noise(t, fizz + 0.3, 5200, 7500, 0.25, { q: 0.6, rise: fizz * 0.6 });
+      k.bubbles(t, hit, 15, 0.18);
+      for (let i = 0; i < 4; i++) {
+        const at = t + fizz + (hit - fizz) * i / 4;
+        k.tone(at, 0.17, i % 2 ? 320 : 250, i % 2 ? 230 : 350, 0.14, { wave: 'triangle', rise: 0.05 });
+      }
+      k.knock(t + hit, 0.45);
+      k.clink(t + hit, 0.14);
+      if (last) k.tune(t + hit + 0.1, [0, 2, 3, 5].map((i) => SCALE[i]), 0.09, 0.9, 0.12);
+    },
+
+    // Rook: a fuse, a rising whistle, and the sky falls down.
+    firework: (k, t, { burn, hit, big }) => {
+      k.noise(t, burn, 3800, 7000, 0.14, { q: 0.7, rise: burn * 0.5 });
+      k.crackle(t, burn, 12, 0.14);
+      k.boom(t + burn, 0.35);
+      k.whoosh(t + burn, 0.45, 400, 1800, 0.4);
+      k.tone(t + burn, hit - burn, 620, 2300, 0.12, { rise: 0.05 });
+      k.boom(t + hit, big ? 1.25 : 1);
+      if (big) k.boom(t + hit + 0.12, 1);
+      k.crackle(t + hit + 0.12, 0.95, big ? 46 : 32, 0.24);
+      for (const [i, d] of [0.26, 0.37, 0.47].entries()) k.boom(t + hit + d, 0.28 + i * 0.03);
+      k.tone(t + hit + 0.45, 0.09, 420, 1100, 0.14);   // the new tip pops out
+    },
+    fueled: (k, t) => { [330, 440, 587, 880].forEach((p, i) => k.tone(t + i * 0.08, 0.16, p, p * 1.06, 0.2, { wave: 'triangle' })); k.bell(t + 0.34, 1174.66, 0.7, 0.13); },
+    overfueled: (k, t) => {
+      for (let i = 0; i < 4; i++) {
+        k.tone(t + i * 0.24, 0.12, 740, 760, 0.2, { wave: 'square' });
+        k.tone(t + i * 0.24 + 0.12, 0.12, 554, 560, 0.2, { wave: 'square' });
+      }
+      k.noise(t, 1, 300, 2600, 0.4, { q: 1, rise: 0.85 });
+    },
+    fizzle: (k, t) => { k.noise(t, 0.6, 5000, 500, 0.6, { q: 0.8 }); k.tone(t, 0.55, 500, 110, 0.25); },
+
+    // Queen: the lights go out, she rises, three packets, three hits, and it rains money.
+    barrage: (k, t, { packets, end }) => {
+      k.gong(t, 0.2);
+      k.tone(t, packets[0].fire, 70, 210, 0.22, { rise: packets[0].fire * 0.85 });
+      k.whoosh(t + 0.1, packets[0].fire, 250, 1800, 0.14);
+      packets.forEach((p, i) => {
+        k.bell(t + p.pop, SCALE[[0, 3, 5][i]], 0.6, 0.13);
+        k.whoosh(t + p.fire, p.hit - p.fire + 0.06, 500, 2600, 0.45);
+        k.boom(t + p.hit, 0.85);
+        k.coins(t + p.hit + 0.06, 0.8, 10, 0.07);
+      });
+      k.tune(t + end - 0.6, [7, 5, 3, 0].map((i) => SCALE[i]), 0.08, 0.6, 0.08);
+    },
+    freeze: (k, t) => { [2093, 2637, 3136, 3951].forEach((p, i) => k.tone(t + i * 0.035, 0.5, p, p * 0.98, 0.1)); k.noise(t, 0.2, 7000, 3000, 0.3, { q: 1.5 }); },
+
+    // King: the hat drops and bounces, he throws his gold, and a pawn pops out of the pile.
+    fortune: (k, t, { hat, thrown, flight, rise }) => {
+      k.whoosh(t, hat, 1500, 400, 0.2);
+      k.knock(t + hat, 0.45);
+      k.knock(t + hat + 0.19, 0.2);
+      k.whoosh(t + thrown, 0.5, 350, 1500, 0.28);
+      k.coins(t + thrown, 0.5, 8, 0.05);
+      k.coins(t + thrown + flight, rise - thrown - flight + 0.3, 16, 0.09);
+      k.tone(t + rise, 0.16, 260, 780, 0.22);
+      k.tune(t + rise + 0.08, [3, 5, 7].map((i) => SCALE[i]), 0.07, 0.8, 0.13);
+    },
+  };
+
+  // Milliseconds from the page to seconds. Flags and sizes stay as they are.
+  const NOT_TIMES = ['size', 'count', 'big', 'last'];
+  function inSeconds(o) {
+    return Object.fromEntries(Object.entries(o).map(([key, v]) => [key,
+      NOT_TIMES.includes(key) ? v : Array.isArray(v) ? v.map(inSeconds) : v / 1000]));
+  }
+
+  // Everything goes through one volume knob and a limiter, so a big pile-up of bangs can't get harsh.
+  function connect(ctx) {
+    const volume = ctx.createGain(), limiter = ctx.createDynamicsCompressor();
+    volume.gain.value = VOLUME;
+    limiter.threshold.value = -14;
+    limiter.ratio.value = 12;
+    limiter.attack.value = 0.002;
+    limiter.release.value = 0.16;
+    // The limiter lets the very first instant of a bang through, so round that off: the curve
+    // leaves quiet sounds alone and can never go past full volume.
+    const half = ctx.createGain(), soften = ctx.createWaveShaper();
+    half.gain.value = 0.5;
+    soften.curve = Float32Array.from({ length: 2049 }, (_, i) => Math.tanh((i / 1024 - 1) * 2));
+    volume.connect(limiter);
+    limiter.connect(half);
+    half.connect(soften);
+    soften.connect(ctx.destination);
+    return { volume, tools: instruments(ctx, volume) };
+  }
+
+  let ctx = null, desk = null, muted = false;
+  try { muted = localStorage.getItem(MUTE_KEY) === '1'; } catch {}   // private windows may refuse
+
+  // Browsers only allow sound once the player has touched the page.
+  function wake() {
+    const AudioContext = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContext) return;
+    if (!ctx) {
+      ctx = new AudioContext();
+      desk = connect(ctx);
+    }
+    if (ctx.state !== 'running') ctx.resume().catch(() => {});
+  }
+  for (const type of ['pointerdown', 'touchend', 'keydown']) addEventListener(type, wake, { capture: true, passive: true });
+
+  function play(name, options = {}) {
+    if (!ctx || muted) return;
+    const start = () => SOUNDS[name](desk.tools, ctx.currentTime + 0.01, inSeconds(options));
+    if (ctx.state === 'running') { start(); return; }
+    // Still waking up: play it if that's quick, rather than late.
+    const asked = performance.now();
+    ctx.resume().then(() => { if (!muted && performance.now() - asked < 250) start(); }).catch(() => {});
+  }
+
+  function setMuted(value) {
+    muted = value;
+    if (desk) desk.volume.gain.value = muted ? 0 : VOLUME;   // also silences what's already playing
+    try { localStorage.setItem(MUTE_KEY, muted ? '1' : '0'); } catch {}
+  }
+
+  return { play, setMuted, isMuted: () => muted, names: Object.keys(SOUNDS), SOUNDS, connect, inSeconds };
+})();

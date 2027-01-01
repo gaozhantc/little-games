@@ -43,7 +43,9 @@
     align-items: center;
     gap: 16px;
   }
-  .back-link { align-self: flex-start; color: var(--ink-soft); font-size: 13px; text-decoration: none; }
+  .top-row { align-self: stretch; display: flex; justify-content: space-between; align-items: center; }
+  #soundBtn { background: none; border: 1px solid var(--border); border-radius: 999px; padding: 5px 12px; font-size: 13px; color: var(--ink-soft); cursor: pointer; }
+  .back-link { color: var(--ink-soft); font-size: 13px; text-decoration: none; }
   .back-link:hover { text-decoration: underline; }
 
   h1 { font-size: 22px; margin: 0; display: flex; align-items: center; gap: 6px; }
@@ -480,11 +482,16 @@
 </style>
 </head>
 <body>
-<!-- Raise the number when chess-pieces.js changes, so nobody is left with an old saved copy. -->
+<!-- Raise the number when chess-pieces.js changes, so nobody is left with an old saved copy. Same for sounds.js. -->
 <script src="../chess-pieces.js?v=16"></script>
+<script src="../sounds.js?v=1"></script>
+<script>window.Sounds = window.Sounds || { play() {}, setMuted() {}, isMuted: () => true };   // no sound file, no sound, but the game still works</script>
 
 <div class="page">
-  <a class="back-link" href="../index.html">← Little Games</a>
+  <div class="top-row">
+    <a class="back-link" href="../index.html">← Little Games</a>
+    <button type="button" id="soundBtn"></button>
+  </div>
   <h1><span class="piece black-piece title-piece"><svg class="sprite" aria-hidden="true"><use href="#piece-N"></use></svg></span> Chess</h1>
   <div class="status" id="status">White to move</div>
   <div class="mode-label" id="modeLabel"></div>
@@ -1906,6 +1913,7 @@
     // behaviour) left that square looking completely empty -- attacker
     // included -- for the whole burst/wait window on a capture.
     const flyingClone = await animatePieceFlight({ r: fromRC[0], c: fromRC[1] }, chosen, piece, !!capturedAt);
+    if (!capturedAt) Sounds.play('move');
 
     if (capturedAt) {
       // Hide it the SAME instant the attacker lands/shrinks -- before
@@ -1922,6 +1930,7 @@
       // captured, so the explosion can be sized to its real value.
       const capturedType = board[idx(capturedAt.r, capturedAt.c)].type;
       playCaptureBurst(capturedAt, capturedType);
+      Sounds.play('capture', { size: captureSizeScale(capturedType) });
       await wait(500);   // matches the burst/shards' own ~0.6s duration, so render()'s innerHTML wipe doesn't cut them off mid-flight
     }
 
@@ -1985,6 +1994,7 @@
       const lift = 45 * between(ms, PUFF - 60, PUFF + 260) * (1 - between(ms, LAND - 260, LAND));
       return { x: dx * go, y: dy * go, lift };
     };
+    Sounds.play('lantern', { puff: PUFF, land: LAND });
     await playFrames(LAND + SETTLE, (ms) => {
       const { x, y, lift } = place(ms);
       const sway = Math.sin((ms - PUFF) / 170) * 9 * Math.min(1, lift / 30);
@@ -2041,6 +2051,7 @@
     const fuseLength = fuse.getTotalLength();
     fuse.setAttribute('stroke-dasharray', `${fuseLength} ${fuseLength}`);
 
+    Sounds.play('firework', { burn: BURN, hit: HIT, big: isBig });
     await playFrames(END, (ms) => {
       const burnt = Math.min(1, ms / BURN), flying = ms >= BURN && ms < HIT, sinceLaunch = ms - BURN, sinceHit = ms - HIT;
       // The rook: the spark runs along the fuse, it shakes, then the kick of the launch.
@@ -2138,6 +2149,7 @@
       return [dx * go - (dy / dist) * weave, dy * go + (dx / dist) * weave];
     };
     let hit = false;
+    Sounds.play('beer', { fizz: FIZZ, hit: HIT, last: isLast });
     await playFrames(END, (ms) => {
       const [x, y] = place(ms), onTheWay = Math.sin(Math.PI * between(ms, FIZZ - 80, HIT + 80));
       const dawn = isLast ? between(ms, HIT + 40, HIT + 380) : 0, over = between(ms, END - 180, END);
@@ -2166,6 +2178,7 @@
         if (victim) {
           boardEl.children[idx(to.r, to.c)].querySelector('.piece').style.visibility = 'hidden';
           playCaptureBurst(to, victim.type);
+          Sounds.play('capture', { size: captureSizeScale(victim.type) });
         }
       }
     });
@@ -2206,10 +2219,12 @@
       if (diesToPacket(target, shooter)) el.style.visibility = 'hidden';
       else if (freezesFromPacket(target, shooter)) {
         if (el.querySelector('.frozen-mark')) el.querySelector('.frozen-mark').remove();
+        Sounds.play('freeze');
         drawFrozen(el, FROZEN_ROUNDS);
       }
     };
 
+    Sounds.play('barrage', { packets: packets.map(({ pop, fire, hit }) => ({ pop, fire, hit })), end: END });
     let last = 0;
     await playFrames(END, (ms) => {
       const passed = Math.min(50, ms - last);
@@ -2293,6 +2308,7 @@
     const gold = [...svg.querySelectorAll('.gold')];
     const whirl = whirlpoolKing(svg.querySelector('.pool')), began = performance.now() * WHIRL;
     const THROW = 480, FLIGHT = 620, GAP = 24, RISE = THROW + FLIGHT + gold.length * GAP - 180, END = RISE + 620;
+    Sounds.play('fortune', { hat: 260, thrown: THROW, flight: FLIGHT, rise: RISE });
     await playFrames(END, (ms) => {
       const out = between(ms, END - 220, END);
       halo.setAttribute('transform', `translate(50 45) rotate(${ms / 14}) scale(${between(ms, 80, 420)})`);
@@ -2372,6 +2388,7 @@
         el.setAttribute('transform', `translate(${Math.cos(a) * 34 * age} ${Math.sin(a) * 26 * age - 10}) scale(${1 - age})`);
       });
     };
+    Sounds.play('fuse', { swing: SWING, burn: BURN });
     await playFrames(SWING + BURN, drawRope);
 
     // Lit: the pawn flares up and shakes for a moment.
@@ -2396,7 +2413,9 @@
     if (to.trick === 'P') {
       const fuse = await burnFuse(from);
       fuse.remove();
-      await explode([from, ...blastVictims(board, from.r, from.c)]);
+      const victims = blastVictims(board, from.r, from.c);
+      Sounds.play('firecracker', { count: victims.length });
+      await explode([from, ...victims]);
     } else if (to.trick === 'N') {
       await flyLantern(from, to);
     } else if (to.trick === 'K') {
@@ -2479,7 +2498,7 @@
       const who = mode === 'bot' ? 'You' : piece.color === 'w' ? 'White' : 'Black';
       lastTrick = `${t.icon} ${who} used ${t.name}!`;
     }
-    if (news) addNews(news);
+    if (news) { addNews(news); Sounds.play('awake'); }
 
     // Captures, pawn moves and tricks can't be reversed, so they restart the count.
     halfmoveClock = allCaptured.length || piece.type === 'P' || to.trick ? 0 : halfmoveClock + 1;
@@ -2515,6 +2534,7 @@
     board[i] = rook;   // a full tank: not spent, and counting from zero again
     if (spent) {
       board[i] = { ...rook, fueled: true };
+      Sounds.play('fueled');
       addNews(`💥 ${whose} rook is fueled up!`);
       return;
     }
@@ -2524,10 +2544,12 @@
     const aims = overfuelAims(board, square);
     if (!aims.length) {   // every shot would leave its own king in check
       board = afterOverfuel(board, square, []);
+      Sounds.play('fizzle');
       addNews(`💥 ${whose} overfueled rook fizzled out: no shot was safe for the king.`);
       return;
     }
     overfueled = { r: square.r, c: square.c };
+    Sounds.play('overfueled');
     legalForSelected = aims;
     statusEl.textContent = `💥 ${whose} rook is OVERFUELED!!`;
     render();
@@ -2552,7 +2574,7 @@
     lastMove = { ...lastMove, overfueled: true };
     lastTrick = `💥 ${mode === 'bot' ? 'Your' : rook.color === 'w' ? "White's" : "Black's"} overfueled rook ${dead.length ? `blew up ${dead.length} piece${dead.length > 1 ? 's' : ''}!` : 'hit nothing.'}`;
     const news = barrageNews(before, board);
-    if (news) addNews(news);
+    if (news) { addNews(news); Sounds.play('awake'); }
     overfueled = null;
     legalForSelected = [];
     endTurn();
@@ -2569,6 +2591,7 @@
 
     if (legal.length === 0) {
       gameOver = true;
+      Sounds.play(!inCheck ? 'draw' : mode === 'bot' && turn !== BOT ? 'lose' : 'win');
       statusEl.textContent = inCheck
         ? 'Checkmate! ' + (mode === 'bot'
           ? (turn === BOT ? 'You win!' : 'The bot wins.')
@@ -2590,11 +2613,13 @@
     const draw = drawReason();
     if (draw) {
       gameOver = true;
+      Sounds.play('draw');
       statusEl.textContent = `Draw — ${draw}.`;
       render();
       return;
     }
 
+    if (inCheck) Sounds.play('check');
     statusEl.textContent = turnText() + (inCheck ? ' — Check!' : '')
       + (legal.every((m) => m.to.trick) ? ' Only a party trick can save you!' : '');
     render();
@@ -3025,6 +3050,18 @@
   // Opening box: who are you playing against?
   // ==========================================================================
   const modeLabelEl = document.getElementById('modeLabel');
+  const soundBtn = document.getElementById('soundBtn');
+  const showSound = () => {
+    soundBtn.textContent = Sounds.isMuted() ? '🔇 Sound off' : '🔊 Sound on';
+    soundBtn.setAttribute('aria-pressed', !Sounds.isMuted());
+  };
+  soundBtn.addEventListener('click', () => {
+    Sounds.setMuted(!Sounds.isMuted());
+    showSound();
+    Sounds.play('move');
+  });
+  showSound();
+
   const menuBackdrop = document.getElementById('menuBackdrop');
   const menuTitle = document.getElementById('menuTitle');
   const menuOpponent = document.getElementById('menuOpponent');
