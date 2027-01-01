@@ -56,6 +56,12 @@ window.Sounds = (() => {
       noise(at, 0.3 + 0.4 * size, 2200, 90, 0.7 * size, { filter: 'lowpass' });
       noise(at, 0.06, 3000, 900, 0.35 * size, { filter: 'highpass' });
     };
+    // A firecracker going off: a sharp crack and a puff of air, all noise. Any note in it sounds like a drum.
+    const bang = (at, size = 1) => {
+      noise(at, 0.035, some(5000, 8000), 2500, 1.5 * size, { q: 0.5, rise: 0.001 });
+      noise(at, some(0.07, 0.12), some(2200, 3600), 700, 1.3 * size, { q: 0.6, rise: 0.001 });
+      noise(at + 0.01, 0.28, 1800, 500, 0.22 * size, { q: 0.5, rise: 0.01 });   // echo off the walls
+    };
     const crackle = (at, length, count, gain = 0.2) => {
       for (let i = 0; i < count; i++) noise(at + length * (i + Math.random()) / count, some(0.015, 0.05), some(2500, 6500), 2000, gain * some(0.4, 1), { q: 2 });
     };
@@ -79,7 +85,7 @@ window.Sounds = (() => {
     };
     const bubble = (at, gain = 0.12) => { const p = some(380, 900); tone(at, 0.07, p, p * 1.9, gain); };
     const bubbles = (at, length, count, gain) => { for (let i = 0; i < count; i++) bubble(at + length * (i + Math.random()) / count, gain); };
-    return { tone, noise, boom, crackle, clink, coins, bell, tune, gong, whoosh, knock, bubbles };
+    return { tone, noise, boom, bang, some, crackle, clink, coins, bell, tune, gong, whoosh, knock, bubbles };
   }
 
   // Notes of the Chinese five-note scale, low to high.
@@ -103,9 +109,14 @@ window.Sounds = (() => {
       k.crackle(t + swing, burn + 0.15, 16, 0.4);
     },
     firecracker: (k, t, { count = 1 }) => {
-      k.boom(t, 0.85);
-      for (let i = 0; i < 5 + Math.min(count, 5); i++) k.boom(t + 0.07 + i * 0.065, 0.32);
-      k.crackle(t + 0.05, 0.75, 22, 0.25);
+      k.bang(t, 1.3);
+      // The rest of the string goes off in an uneven rush, never on a beat, and thins out.
+      const bangs = 13 + Math.min(count, 5);
+      for (let i = 1, at = t; i <= bangs; i++) {
+        at += k.some(0.012, 0.06) * (1 + (i / bangs) ** 3 * 1.5);
+        k.bang(at, k.some(0.35, 0.95));
+      }
+      k.crackle(t + 0.05, 0.9, 26, 0.3);
     },
 
     // Knight: two breaths, a soft glowing chord on the way, and a landing with a sigh.
