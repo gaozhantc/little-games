@@ -486,8 +486,8 @@
 </head>
 <body>
 <!-- Raise the number when chess-pieces.js changes, so nobody is left with an old saved copy. Same for sounds.js. -->
-<script src="../chess-pieces.js?v=20"></script>
-<script src="../sounds.js?v=5"></script>
+<script src="../chess-pieces.js?v=21"></script>
+<script src="../sounds.js?v=6"></script>
 <script>window.Sounds = window.Sounds || { play() {}, setMuted() {}, isMuted: () => true };   // no sound file, no sound, but the game still works</script>
 
 <div class="page">
@@ -914,9 +914,9 @@
     disco: {
       name: 'Disco',
       pieces: { P: 'piece-P-disco', N: 'piece-N-disco', B: 'piece-B-disco', R: 'piece-R-disco', Q: 'piece-Q-disco', K: 'king-disco' },
-      rules: 'Every piece can use its trick once per game, instead of a normal move. Pawns share 3 conga lines. A promoted pawn gets the trick of its new piece. Tricks never take a king.',
+      rules: 'Every piece can use its trick once per game, instead of a normal move. Pawns share one. A promoted pawn gets the trick of its new piece. Tricks never take a king.',
       tricks: {   // what they do is in DISCO
-        P: { icon: '💃', sprite: 'trick-conga', piece: 'Pawn', name: 'Conga line', uses: 3, hint: 'click the square in front', text: 'dances one step forward together with all your pawns beside it in an unbroken line, in a single turn. Blocked pawns stay behind, and it never goes onto the last row. Works 3 times per game' },
+        P: { icon: '🎛️', sprite: 'trick-crank', piece: 'Pawn', name: 'Crank it up', uses: 1, hint: 'click the pawn to turn it up', text: 'needs 3 or more of your pawns side by side, off their starting row. Uses this turn, but next turn you get 2 moves in a row, and 1 more for every extra pawn: 4 pawns give 3 moves, 5 give 4, and so on. Giving check ends your turn early. Works once per game' },
         N: { icon: '🌙', sprite: 'moon', piece: 'Knight', name: 'Moonwalk', hint: 'click the piece to take', text: 'takes a piece, then moonwalks back to where it started' },
         B: { icon: '⚡', sprite: 'trick-laser', piece: 'Bishop', name: 'Laser light', hint: 'click the piece to zap', text: 'fires a diagonal laser that bounces off the edges of the board up to 3 times and destroys the first enemy it reaches. Your own pieces and kings block it, and so does a corner' },
         R: { icon: '🔊', sprite: 'trick-bass', piece: 'Rook', name: 'Bass drop', hint: 'click the rook to drop it', text: 'pushes every piece touching it one square away, yours too, if there is room. Enemies pushed off the board are gone, but kings hold on' },
@@ -1066,6 +1066,8 @@
   let tricksLeft = null;        // {w: {P: 4, N: 1, ...}, b: {...}}, or null for a set without tricks; see usesLeft()
   let overfueled = null;        // {r, c} of a rook that must fire before the turn passes
   let firstStop = null;         // {r, c} of an All nighter's first move, while choosing the second
+  let movesLeft = 1;            // moves the side to play has this turn, more than 1 after cranking it up
+  let cranked = { w: 0, b: 0 }; // moves each side will have on its next turn, or 0 for the usual one
   let trickMode = false;        // true while choosing where to use the selected piece's trick
   let lastTrick = null;         // sentence about the last move, if it was a trick
   let gameId = 0;               // goes up on every reset, so a bot still thinking about an old game gives up
@@ -1275,17 +1277,18 @@
   const around = (q) => KING_D.map(([dr, dc]) => ({ r: q.r + dr, c: q.c + dc, dr, dc }));
   const isPrey = (p, color) => !!p && p.color !== color && p.type !== 'K';
 
-  // The pawns in an unbroken row with this one that have room to step forward.
-  function congaLine(bd, from) {
-    const { color } = pieceAt(bd, from), dr = color === 'w' ? -1 : 1;
+  // The unbroken row of pawns this one stands in, if it's good for cranking it up:
+  // at least CRANK_ROW of them, off their starting row. Moves next turn: one fewer than the pawns.
+  const CRANK_ROW = 3;
+  function crankRow(bd, from) {
+    const { color } = pieceAt(bd, from);
     const isPawn = (c) => { const p = pieceAt(bd, { r: from.r, c }); return !!p && p.color === color && p.type === 'P' && !p.frozen; };
+    if (from.r === (color === 'w' ? 6 : 1)) return [];
     let first = from.c, last = from.c;
     while (isPawn(first - 1)) first--;
     while (isPawn(last + 1)) last++;
-    const ahead = from.r + dr, line = [];
-    if (ahead === 0 || ahead === 7) return line;
-    for (let c = first; c <= last; c++) if (!bd[idx(ahead, c)]) line.push({ r: from.r, c, to: { r: ahead, c } });
-    return line;
+    const row = Array.from({ length: last - first + 1 }, (_, i) => ({ r: from.r, c: first + i }));
+    return row.length >= CRANK_ROW ? row : [];
   }
 
   // Follows a laser until it meets a piece, a corner or its last bounce.
@@ -1326,9 +1329,9 @@
 
   const DISCO = {
     P: {
-      aims: (bd, from) => { const line = congaLine(bd, from); return line.length > 1 ? line.filter((q) => q.c === from.c).map((q) => q.to) : []; },
-      play: (next, from, to, bd) => { for (const q of congaLine(bd, from)) { next[idx(q.to.r, q.to.c)] = bd[idx(q.r, q.c)]; next[idx(q.r, q.c)] = null; } return []; },
-      show: (from) => danceConga(from),
+      aims: (bd, from) => (crankRow(bd, from).length ? [from] : []),
+      play: (next, from, to, bd) => { next[idx(from.r, from.c)] = bd[idx(from.r, from.c)]; return []; },   // finishMove() adds the moves
+      show: (from) => crankItUp(from),
     },
     N: {
       aims: (bd, from) => KNIGHT_D.map(([dr, dc]) => ({ r: from.r + dr, c: from.c + dc })).filter((q) => isPrey(pieceAt(bd, q), pieceAt(bd, from).color)),
@@ -1686,7 +1689,7 @@
     const rights = ['w', 'b'].map((c) => `${+castleRights[c].K}${+castleRights[c].Q}`).join('');
     const canEnPassant = enPassantTarget && allLegalMoves(bd, side).some((m) => m.to.isEnPassant);
     const tricks = tricksLeft ? JSON.stringify(tricksLeft) : '';
-    return [squares, tricks, side, rights, canEnPassant ? enPassantTarget.join() : '-'].join('|');
+    return [squares, tricks, side, rights, canEnPassant ? enPassantTarget.join() : '-', movesLeft, cranked.w, cranked.b].join('|');
   }
 
   // Positions where no sequence of moves can ever give checkmate: bare
@@ -1718,7 +1721,7 @@
   // new array rather than editing the old one.
   function snapshot() {
     return {
-      board, turn, enPassantTarget, lastMove, halfmoveClock, tricksLeft, lastTrick,
+      board, turn, movesLeft, cranked, enPassantTarget, lastMove, halfmoveClock, tricksLeft, lastTrick,
       castleRights: { w: { ...castleRights.w }, b: { ...castleRights.b } },
       capturedByWhite: capturedByWhite.slice(),
       capturedByBlack: capturedByBlack.slice(),
@@ -1737,7 +1740,7 @@
       positionHistory.pop();
     }
     ({
-      board, turn, enPassantTarget, lastMove, halfmoveClock, tricksLeft, lastTrick, castleRights,
+      board, turn, movesLeft, cranked, enPassantTarget, lastMove, halfmoveClock, tricksLeft, lastTrick, castleRights,
       capturedByWhite, capturedByBlack, promotionBonusWhite, promotionBonusBlack,
     } = prev);
     selected = null;
@@ -2646,21 +2649,34 @@
     });
   }
 
-  // Everyone sways left, right, left, and steps forward in time.
-  async function danceConga(from) {
-    const line = congaLine(board, from), dr = line[0].to.r - from.r, STEP = 260, STEPS = 4, END = STEP * STEPS;
-    const dancers = line.map(dancer);
-    const drawNotes = musicNotes(stageArt(from, ''), line.flatMap((q) => [0, 1].map((k) => [(q.c - from.c) * 100 + 25 + 50 * k, 40 + dr * 50])), END);
-    Sounds.play('conga', { step: STEP, steps: STEPS });
+  // The row bounces harder and harder while the volume bars climb and the number of moves counts up.
+  async function crankItUp(from) {
+    const row = crankRow(board, from), moves = row.length - 1, STEP = 230, STEPS = moves + 3, END = STEP * STEPS + 450;
+    const x = (q) => (q.c - from.c) * 100, middle = (x(row[0]) + x(row[row.length - 1])) / 2 + 50;
+    const svg = stageArt(from, row.map((q, i) => [0, 1, 2].map((k) => `<rect class="bar" x="${x(q) + 9 + k * 29}" width="24" rx="5" fill="${DISCO_COLORS[i % DISCO_COLORS.length]}" stroke="#2a1050" stroke-width="3"/>`).join('')).join('')
+      + '<text class="rich-turns crank-moves"></text>');
+    const bars = [...svg.querySelectorAll('.bar')], label = svg.querySelector('text');
+    const drawNotes = musicNotes(svg, row.flatMap((q) => [[x(q) + 20, 20], [x(q) + 80, 30]]), END);
+    svg.appendChild(label);   // in front of the notes
+    const dancers = row.map(dancer);
+    Sounds.play('crank', { step: STEP, steps: STEPS });
     await playFrames(END, (ms) => {
-      const beat = Math.min(ms / STEP, STEPS - 0.0001), hop = Math.sin(Math.PI * (beat % 1)), side = Math.floor(beat) % 2 ? 1 : -1;
-      const forward = (Math.floor(beat) + between(beat % 1, 0, 1)) / STEPS;
-      dancers.forEach((place, i) => {
-        const wave = i % 2 ? -side : side;   // neighbours lean opposite ways
-        place({ x: 0.06 * wave * hop, y: dr * forward - 0.16 * hop, turn: 15 * wave * hop, sx: 1 - 0.06 * hop, sy: 1 + 0.06 * hop });
+      const beat = ms / STEP, loud = Math.min(1, beat / STEPS), over = between(ms, END - 200, END);
+      const hop = Math.abs(Math.sin(Math.PI * beat)) * (0.3 + 0.7 * loud) * (1 - over);
+      dancers.forEach((place, i) => place({ y: -0.2 * hop, turn: 14 * hop * ((Math.floor(beat) + i) % 2 ? 1 : -1), sx: 1 - 0.08 * hop, sy: 1 + 0.12 * hop }));
+      bars.forEach((bar, i) => {
+        const height = (12 + 78 * loud * (0.55 + 0.45 * Math.sin(ms / 70 + i * 2.1))) * (1 - over);
+        bar.setAttribute('height', height.toFixed(1));
+        bar.setAttribute('y', (8 - height).toFixed(1));
       });
+      const count = Math.max(1, Math.min(moves, Math.floor(beat) - 1)), isDone = beat >= STEPS;
+      label.textContent = isDone ? `${moves} MOVES!` : `×${count}`;
+      label.setAttribute('transform', `translate(${middle} ${-30}) scale(${((isDone ? 1.15 : 0.9 + 0.4 * loud) + 0.25 * hop).toFixed(3)})`);
+      label.setAttribute('opacity', 1 - over);
+      boardEl.style.transform = `scale(${(1 + 0.014 * loud * hop).toFixed(4)})`;
       drawNotes(ms);
     });
+    boardEl.style.transform = '';
   }
 
   // Leaps over, takes the piece, then slides back with its feet on the floor.
@@ -2870,14 +2886,15 @@
   }
 
   function turnText() {
-    if (mode === 'bot') return turn === BOT ? "Bot's turn" : 'Your turn';
-    return (turn === 'w' ? 'White' : 'Black') + ' to move';
+    const extra = movesLeft > 1 ? ` · ${movesLeft} moves left!` : '';
+    if (mode === 'bot') return turn === BOT ? "Bot's turn" : 'Your turn' + extra;
+    return (turn === 'w' ? 'White' : 'Black') + ' to move' + extra;
   }
 
   function finishMove(from, to, promoType) {
     undoStack.push(snapshot());
     const piece = board[idx(from.r, from.c)];
-    const { next, allCaptured } = simulateMove(thaw(board, piece.color), from, to, promoType);
+    const { next, allCaptured } = simulateMove(movesLeft > 1 ? board : thaw(board, piece.color), from, to, promoType);   // dancers count turns, not moves
     const news = barrageNews(board, next);
     board = next;
     scoreDead(allCaptured);
@@ -2904,6 +2921,11 @@
       const t = CHESS_SETS[chessSet].tricks[piece.type];
       const who = mode === 'bot' ? 'You' : piece.color === 'w' ? 'White' : 'Black';
       lastTrick = `${t.icon} ${who} used ${t.name}!`;
+      if (to.trick === 'disco' && piece.type === 'P') {
+        const moves = crankRow(board, from).length - 1;
+        cranked = { ...cranked, [piece.color]: moves };
+        addNews(`That's ${moves} moves in a row next turn.`);
+      }
     }
     if (news) { addNews(news); Sounds.play('awake'); }
 
@@ -2987,9 +3009,17 @@
     endTurn();
   }
 
-  // Passes the turn on and works out whether the game is over.
+  // Passes the turn on, unless it was cranked up and has moves left, and works
+  // out whether the game is over. A check always passes it on: the other side
+  // has to get a chance to save its king.
   function endTurn() {
-    turn = opp(turn);
+    movesLeft--;
+    if (!keepsTurn()) {
+      if (movesLeft) board = thaw(board, turn);   // finishMove() was still waiting for the last move
+      turn = opp(turn);
+      movesLeft = cranked[turn] || 1;
+      cranked = { ...cranked, [turn]: 0 };
+    }
     positionHistory.push(positionKey());
 
     const [kr, kc] = findKing(board, turn);
@@ -3031,6 +3061,19 @@
       + (legal.every((m) => m.to.trick) ? ' Only a party trick can save you!' : '');
     render();
     if (isBotTurn()) playBotMove();
+  }
+
+  function keepsTurn() {
+    if (!movesLeft) return false;
+    if (isSquareAttacked(board, ...findKing(board, opp(turn)), turn)) {
+      addNews('✋ Check ends the turn early.');
+      return false;
+    }
+    const target = enPassantTarget;
+    enPassantTarget = null;   // it's for the other side, not for your own next move
+    if (allLegalMoves(board, turn).length) return true;
+    enPassantTarget = target;
+    return false;
   }
 
   // ---- Checkmate celebration -- ported verbatim from this project's
@@ -3082,6 +3125,8 @@
     lastTrick = null;
     board = newBoard();
     turn = 'w';
+    movesLeft = 1;
+    cranked = { w: 0, b: 0 };
     selected = null;
     legalForSelected = [];
     enPassantTarget = null;
@@ -3398,8 +3443,8 @@
   // so Stockfish also knows which positions would be repeats.
   function stockfishPosition() {
     let line = [...undoStack, snapshot()];
-    // It doesn't know the tricks, so start from the position after the last one.
-    line = line.slice(Math.max(0, line.findLastIndex((p) => p.lastMove && (p.lastMove.to.trick || p.lastMove.overfueled))));
+    // It doesn't know the tricks or extra moves, so start from the position after the last one.
+    line = line.slice(Math.max(0, line.findLastIndex((p, i) => p.lastMove && (p.lastMove.to.trick || p.lastMove.overfueled || (i > 0 && line[i - 1].turn === p.turn)))));
     const moves = line.slice(1).map((p) => moveName(p.lastMove));
     return 'position fen ' + toFen(line[0]) + (moves.length ? ' moves ' + moves.join(' ') : '');
   }

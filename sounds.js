@@ -220,9 +220,20 @@ window.Sounds = (() => {
     rich: (k, t) => { k.shower(t + 0.1, 1.5, 22, 0.12); k.tune(t + 0.35, [3, 5, 3, 5, 7, 5, 7].map((i) => SCALE[i]), 0.19, 0.45, 0.2); },
 
     // The disco set.
-    conga: (k, t, { step, steps }) => {
-      k.groove(t, steps, step, [110, 220, 110, 165, 131, 262]);
-      for (let i = 0; i < steps; i++) k.chord(t + i * step, [440, 523.25, 659.25], 0.13);
+    // Each beat is higher and louder than the last, and then it drops.
+    crank: (k, t, { step, steps }) => {
+      const end = t + step * steps;
+      k.noise(t, step * steps, 300, 6000, 0.25, { q: 1, rise: step * steps * 0.95 });
+      for (let i = 0; i < steps; i++) {
+        const loud = 0.4 + 0.6 * i / steps, up = 2 ** (i / 12);
+        k.kick(t + i * step, 0.6 * loud);
+        k.hat(t + (i + 0.5) * step, 0.25 * loud);
+        k.bass(t + i * step, 110 * up, step * 0.7, 0.2 * loud);
+        k.chord(t + i * step, [440, 554.37, 659.25].map((p) => p * up), 0.13, 0.07 * loud);
+      }
+      k.kick(end, 0.8);
+      k.clap(end, 0.5);
+      k.chord(end, [587.33, 739.99, 880, 1174.66], 0.5, 0.08);
     },
     moonwalk: (k, t, { hit, back, end }) => {
       k.whoosh(t, hit, 400, 1500, 0.3);

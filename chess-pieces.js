@@ -160,7 +160,7 @@
       <g style="--piece-line:#4b4673">${mirrorBall(50, 54, 28, { rows: 5, turn: 0.2 })}</g>${twinkle(39, 42, 13)}${twinkle(62, 63, 8)}`,
 
     // Party tricks, disco set.
-    'trick-conga': `<path d="M50 6L92 46H70V94H30V46H8Z" fill="#ff4fb0" stroke="#5c1152" stroke-width="6" stroke-linejoin="round"/><path d="M38 62H62M38 78H62" stroke="#ffe27a" stroke-width="7" stroke-linecap="round"/>`,
+    'trick-crank': `<path d="M20 84A44 44 0 1 1 80 84" fill="none" stroke="#5c1152" stroke-width="18" stroke-linecap="round"/><path d="M20 84A44 44 0 1 1 80 84" fill="none" stroke="#ffe27a" stroke-width="9" stroke-linecap="round"/><circle cx="50" cy="54" r="27" fill="#ff4fb0" stroke="#5c1152" stroke-width="6"/><path d="M53 51L67 37" stroke="#fff" stroke-width="9" stroke-linecap="round"/>`,
     'trick-laser': `<path d="M8 20L58 88L92 30" fill="none" stroke="#5c1152" stroke-width="26" stroke-linejoin="round" stroke-linecap="round"/><path d="M8 20L58 88L92 30" fill="none" stroke="#ff3fa4" stroke-width="16" stroke-linejoin="round" stroke-linecap="round"/><path d="M8 20L58 88L92 30" fill="none" stroke="#fff" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>`,
     'trick-bass': `<circle cx="50" cy="50" r="44" fill="#4b34a8" stroke="#1b1533" stroke-width="6"/><circle cx="50" cy="50" r="28" fill="#1b1533" stroke="#3fe0f5" stroke-width="7"/><circle cx="50" cy="50" r="11" fill="#fff"/>`,
     'trick-spotlight': `<path d="M50 20L96 92Q50 104 4 92Z" fill="#ffe96b" stroke="#a86d12" stroke-width="5" stroke-linejoin="round"/><rect x="32" y="4" width="36" height="26" rx="7" fill="#4b4673" stroke="#1b1533" stroke-width="5"/>`,
