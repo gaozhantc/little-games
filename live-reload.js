@@ -20,6 +20,7 @@
   const RELOADED_FOR = 'reloaded-for:' + location.pathname;
   const loaded = document.lastModified;
   let previous = loaded;
+  let newest = Date.parse(loaded);   // the latest version known to be the same as this page
   let updateReady = null;   // modified time of the newer version, once seen
   let confirming = false;   // true while an early double-check is pending
   let frame = null;
@@ -49,14 +50,17 @@
     // Only trust a new time once two checks in a row agree: the file has
     // finished saving, and it isn't a browser reporting "now" every time.
     // Never refresh twice for the same version, so this can't loop.
-    if (seen !== loaded && seen === previous && sessionStorage.getItem(RELOADED_FOR) !== seen) {
-      updateReady = seen;
-      refreshWhenFree();
+    // It must also be newer: for a few minutes after an update, the website
+    // can still hand out the old page now and then.
+    const isNewer = Date.parse(seen) > newest;
+    if (isNewer && seen === previous && sessionStorage.getItem(RELOADED_FOR) !== seen) {
+      confirming = false;
+      offerUpdate(seen);
     }
     // Don't wait for the next regular check: someone may have only just
     // come back to this page (checks stop while it's hidden or covered).
     // One early check only, then back to the regular pace.
-    else if (seen !== loaded && seen !== previous && !confirming) {
+    else if (isNewer && seen !== previous && !confirming) {
       confirming = true;
       setTimeout(check, CONFIRM_AFTER);
     } else {
@@ -64,6 +68,38 @@
     }
     previous = seen;
   });
+
+  let comparing = false;
+  async function offerUpdate(seen) {
+    if (comparing) return;
+    comparing = true;
+    const change = await findChange(seen);
+    comparing = false;
+    if (change === 'none') newest = Math.max(newest, Date.parse(seen));
+    if (change !== 'yes' || updateReady) return;
+    updateReady = seen;
+    refreshWhenFree();
+  }
+
+  // Publishing anything gives every page on the website a new time, so look
+  // whether this page itself is different: 'yes', 'none', or 'unsure' (the
+  // website answered with another version; the next check tries again).
+  async function findChange(seen) {
+    if (location.protocol === 'file:') return 'yes';   // not allowed to read files, but their times are right
+    const isFrom = (response, time) => Date.parse(response.headers.get('last-modified')) === Date.parse(time);
+    try {
+      const url = new URL(location.href);
+      url.hash = '';
+      const fresh = new URL(url);
+      fresh.searchParams.set(PROBE, Date.now());
+      const [mine, theirs] = await Promise.all([fetch(url, { cache: 'force-cache' }), fetch(fresh, { cache: 'no-store' })]);
+      if (!theirs.ok || !isFrom(theirs, seen)) return 'unsure';
+      if (!isFrom(mine, loaded)) return 'yes';   // the browser no longer has this page's own version to compare with
+      return await mine.text() === await theirs.text() ? 'none' : 'yes';
+    } catch {
+      return 'unsure';
+    }
+  }
 
   function refresh() {
     sessionStorage.setItem(RELOADED_FOR, updateReady);
