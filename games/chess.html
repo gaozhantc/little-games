@@ -326,6 +326,20 @@
   .msg-box button:hover { opacity: 0.9; }
 
   /* ---------- New Year's chess set ---------- */
+  /* A dance floor: every square slowly fades through its own colours, lighter
+     ones on light squares and deeper ones on dark squares. Never flashes. */
+  body.set-disco .board { --light-sq: #ffb3de; --dark-sq: #7a5cc9; --last-move: #ffd23f; --legal-dot: rgba(36, 12, 84, 0.55); border-color: #ff4fb0; box-shadow: 0 0 22px 3px rgba(214, 80, 220, 0.55); }
+  body.set-disco .sq:not(.last-move):not(.win) { animation: lightFloor 14s linear infinite; }
+  body.set-disco .sq.dark:not(.last-move):not(.win) { animation-name: darkFloor; }
+  @keyframes lightFloor {
+    0%, 12%, 100% { background: #ffb3de; } 20%, 32% { background: #a6ecff; } 40%, 52% { background: #fff0a0; }
+    60%, 72% { background: #c3f7ae; } 80%, 92% { background: #ddc6ff; }
+  }
+  @keyframes darkFloor {
+    0%, 12%, 100% { background: #7a5cc9; } 20%, 32% { background: #b8509f; } 40%, 52% { background: #4b74d1; }
+    60%, 72% { background: #9a4fc4; } 80%, 92% { background: #2f8ba8; }
+  }
+  @media (prefers-reduced-motion: reduce) { body.set-disco .sq { animation-play-state: paused !important; } }
   body.set-newyear .board { --light-sq: #f3e3b3; --dark-sq: #6f86c9; --legal-dot: rgba(176, 63, 214, 0.55); border-color: #d4a72c; }
   .badge {
     position: absolute;
@@ -470,7 +484,7 @@
 </head>
 <body>
 <!-- Raise the number when chess-pieces.js changes, so nobody is left with an old saved copy. Same for sounds.js. -->
-<script src="../chess-pieces.js?v=17"></script>
+<script src="../chess-pieces.js?v=18"></script>
 <script src="../sounds.js?v=4"></script>
 <script>window.Sounds = window.Sounds || { play() {}, setMuted() {}, isMuted: () => true };   // no sound file, no sound, but the game still works</script>
 
@@ -541,6 +555,7 @@
       <span>Chess set:</span>
       <button type="button" data-set="classic" aria-pressed="true">Classic</button>
       <button type="button" data-set="newyear" aria-pressed="false">🎉 New Year's</button>
+      <button type="button" data-set="disco" aria-pressed="false">🕺 Disco</button>
     </div>
     <button type="button" id="menuBackBtn" hidden>Cancel</button>
   </div>
@@ -601,11 +616,10 @@
   function drawPiece(el, { color, type }) {
     el.classList.add('piece', color === 'w' ? 'white-piece' : 'black-piece');
     el.setAttribute('aria-label', (color === 'w' ? 'white ' : 'black ') + PIECE_NAME[type]);
-    // The set's special look is only for a side that has its tricks, so a bot
-    // always plays with the usual pieces.
+    // The set's special look is only for people, so a bot always plays with the usual pieces.
     const { pieces } = CHESS_SETS[chessSet];
-    const special = pieces && tricksLeft && type in tricksLeft[color] && pieces[type];
-    el.appendChild(special === 'queen-crown' ? queenSprite() : special === 'king-ingot' ? kingSprite() : sprite(special || 'piece-' + type));
+    const special = pieces && !(mode === 'bot' && color === BOT) && pieces[type];
+    el.appendChild(special === 'queen-crown' ? queenSprite() : special === 'king-ingot' || special === 'king-disco' ? kingSprite(special) : sprite(special || 'piece-' + type));
   }
 
   // A bank note that moves like cloth: a strip of hinged pieces held at
@@ -785,13 +799,19 @@
   const WHIRL = 1 / 900;   // radians per millisecond
   const whirlingKings = new Set();
 
-  function kingSprite() {
+  // The disco king: a gold mirror ball that keeps spinning, under his cross.
+  function mirrorKing(parent) {
+    parent.innerHTML = '<use href="#king-disco" width="100" height="100"/><g></g>';
+    return (turn) => { parent.lastChild.innerHTML = mirrorBall(50, 50, 27, { mirrors: 'gold', turn: turn * 0.5 }); };
+  }
+
+  function kingSprite(look) {
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     svg.setAttribute('class', 'sprite');
     svg.setAttribute('aria-hidden', 'true');
     svg.setAttribute('viewBox', '0 0 100 100');
     svg.style.overflow = 'visible';
-    const draw = whirlpoolKing(svg);
+    const draw = (look === 'king-disco' ? mirrorKing : whirlpoolKing)(svg);
     draw(performance.now() * WHIRL);   // by the clock, so redrawing the board doesn't make it jump
     if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
       whirlingKings.add({ svg, draw });
@@ -880,6 +900,11 @@
   // What each trick does is in trickMoves() and simulateMove().
   const CHESS_SETS = {
     classic: { name: 'Classic', tricks: null },
+    disco: {
+      name: 'Disco',
+      pieces: { P: 'piece-P-disco', N: 'piece-N-disco', B: 'piece-B-disco', R: 'piece-R-disco', Q: 'piece-Q-disco', K: 'king-disco' },
+      tricks: null,   // party tricks still to come
+    },
     newyear: {
       name: "New Year's",
       pieces: { P: 'piece-P-coin', N: 'piece-N-lantern', B: 'piece-B-beer', R: 'piece-R-firework', Q: 'queen-crown', K: 'king-ingot' },   // drawings that replace the usual ones, except for a bot
@@ -1609,6 +1634,7 @@
         const sq = document.createElement('div');
         const isLight = (r + c) % 2 === 0;
         sq.className = 'sq ' + (isLight ? 'light' : 'dark');
+        if (chessSet === 'disco') sq.style.animationDelay = `${-((performance.now() / 1000 + ((r * 3 + c * 7 + r * c) % 10) * 1.4) % 14)}s`;   // by the clock, so redrawing the board doesn't restart the lights
 
         if (lastMove && ((lastMove.from.r === r && lastMove.from.c === c) || (lastMove.to.trick !== 'Q' && lastMove.to.r === r && lastMove.to.c === c) || (lastMove.to.via && lastMove.to.via.r === r && lastMove.to.via.c === c))) {
           sq.classList.add('last-move');
@@ -3137,7 +3163,7 @@
     mode = newMode;
     botLevel = level;
     chessSet = menuSet;
-    document.body.classList.toggle('set-newyear', chessSet === 'newyear');
+    for (const set in CHESS_SETS) document.body.classList.toggle('set-' + set, chessSet === set);
     const { name, tricks } = CHESS_SETS[chessSet];
     trickListEl.hidden = !tricks;
     trickListEl.innerHTML = tricks
@@ -3149,7 +3175,7 @@
     modeLabelEl.textContent = mode === 'bot'
       ? `You (White) vs Bot (Black) · ${level[0].toUpperCase()}${level.slice(1)}`
       : 'Player vs Player';
-    if (tricks) modeLabelEl.textContent += ` · ${name} set`;
+    if (chessSet !== 'classic') modeLabelEl.textContent += ` · ${name} set`;
     if (level === 'stockfish') startStockfish().catch(() => {});   // get it ready before the first reply
     reset();
   }

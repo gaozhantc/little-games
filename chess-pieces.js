@@ -36,6 +36,30 @@
       <path d="M17 37L31 50L34 28L45 46L50 23L55 46L66 28L69 50L83 37L71 72L29 72Z" fill="none" stroke="var(--piece-line)" stroke-width="4.5" stroke-linejoin="round"/>${base}`,
   };
 
+  // A mirror ball seen from the front, built from flat tiles. `turn` is how far
+  // it has spun, in radians. The chess page uses this too, to keep one spinning.
+  const MIRRORS = {
+    silver: ['#f6f9ff', '#c9d6f5', '#a3b5e6', '#ff8fd0', '#e3ebff', '#7fe0ff', '#b7c6ee', '#ffe27a', '#c3a5ff'],
+    gold: ['#ffe27a', '#ffc933', '#fff4c2', '#f0a92a', '#ffd75e', '#ff9ec9', '#ffc933', '#ffeea6', '#e8951e'],
+  };
+  const mirrorBall = (cx, cy, r, { mirrors = 'silver', rows = 6, turn = 0 } = {}) => {
+    const around = rows * 2, step = 2 * Math.PI / around, colors = MIRRORS[mirrors], tiles = colors.map(() => '');
+    for (let row = 0; row < rows; row++) {
+      const [top, bottom] = [row, row + 1].map((k) => Math.PI * (k / rows - 0.5));
+      for (let k = 0; k < around; k++) {
+        const middle = Math.atan2(Math.sin(turn + k * step), Math.cos(turn + k * step));
+        const left = Math.max(-Math.PI / 2, middle - step / 2), right = Math.min(Math.PI / 2, middle + step / 2);
+        if (left >= right) continue;   // on the far side
+        const at = (up, side) => `${(cx + r * Math.cos(up) * Math.sin(side)).toFixed(1)} ${(cy + r * Math.sin(up)).toFixed(1)}`;
+        tiles[(row * 5 + k * 7 + row * k) % colors.length] += `M${at(top, left)}L${at(top, right)}L${at(bottom, right)}L${at(bottom, left)}Z`;
+      }
+    }
+    return tiles.map((d, i) => `<path d="${d}" fill="${colors[i]}" stroke="#4b4673" stroke-width="1.1" stroke-linejoin="round"/>`).join('') +
+      `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="var(--piece-line)" stroke-width="4.5"/>`;
+  };
+  window.mirrorBall = mirrorBall;
+  const twinkle = (x, y, r) => `<path d="M${x} ${y - r}Q${x} ${y} ${x + r} ${y}Q${x} ${y} ${x} ${y + r}Q${x} ${y} ${x - r} ${y}Q${x} ${y} ${x} ${y - r}Z" fill="#fff"/>`;
+
   const drawings = {
     'piece-P': `<path d="M42 48C42 60 34 65 32 72H68C66 65 58 60 58 48Z" ${body}/><circle cx="50" cy="31" r="16" ${body}/>
       <rect x="35" y="45" width="30" height="9" rx="4.5" ${body}/><path d="M42 28Q44 23 49 22" ${detail}/>${base}`,
@@ -97,6 +121,38 @@
       <ellipse cx="50" cy="44" rx="23" ry="17" fill="#ffdf73" stroke="var(--piece-line)" stroke-width="4.5"/>
       <path d="M7 44C6 34 16 31 22 38C29 47 38 51 50 51S71 47 78 38C84 31 94 34 93 44C96 70 82 89 50 89S4 70 7 44Z" fill="#ffc933" stroke="var(--piece-line)" stroke-width="4.5" stroke-linejoin="round"/>
       <path d="M17 57Q22 71 34 78" fill="none" stroke="#fff3c4" stroke-width="5" stroke-linecap="round"/><path d="M36 40Q40 34 47 33" fill="none" stroke="#fff3c4" stroke-width="4" stroke-linecap="round"/>`,
+
+    // Disco pawn: a little mirror ball on a stand.
+    'piece-P-disco': `<path d="M42 48C42 60 34 65 32 72H68C66 65 58 60 58 48Z" ${body}/><rect x="35" y="45" width="30" height="9" rx="4.5" ${body}/>${mirrorBall(50, 28, 18.5, { rows: 5, turn: 0.2 })}${twinkle(42, 20, 8)}${base}`,
+
+    // Disco knight: the usual horse with an afro, a headband and shades.
+    'piece-N-disco': `<path d="M34 72C34 59 46 54 48 44C42 49 37 54 30 55C22 56 17 48 20 41C23 33 31 29 34 22L38 14L50 16C64 16 78 32 77 53C77 61 74 67 72 72Z" ${body}/>
+      <path d="M36 24C27 20 29 8 38 9C39 0 51 -1 55 4C62 -1 73 3 73 11C82 11 87 20 82 27C90 32 89 43 81 46C80 54 70 56 65 50C58 50 55 43 58 38C53 35 52 29 54 26C48 29 40 28 36 24Z" fill="#8a4520" stroke="var(--piece-line)" stroke-width="4.5" stroke-linejoin="round"/>
+      <path d="M45 11Q50 7 54 11M63 11Q69 9 71 15M62 24Q67 19 72 24M69 36Q75 32 78 37" fill="none" stroke="#c0703a" stroke-width="3" stroke-linecap="round"/>
+      <path d="M33 22Q44 30 56 25" fill="none" stroke="var(--piece-line)" stroke-width="10" stroke-linecap="round"/><path d="M33 22Q44 30 56 25" fill="none" stroke="#35d6e8" stroke-width="5" stroke-linecap="round"/>
+      <path d="M44 36L60 38" stroke="#ffc933" stroke-width="4.5" stroke-linecap="round"/><path d="M26 31H47Q48 44 38 44Q28 44 26 31Z" fill="#ff3fa4" stroke="var(--piece-line)" stroke-width="4" stroke-linejoin="round"/><path d="M32 35L37 35" stroke="#ffd0ea" stroke-width="3.5" stroke-linecap="round"/>
+      <circle cx="25" cy="47" r="2.2" fill="var(--piece-detail)"/>${base}`,
+
+    // Disco bishop: a lava lamp under the bishop's hat.
+    'piece-B-disco': `<path d="M39 36H61L68 60L62 74H38L32 60Z" fill="#6a35d9" stroke="var(--piece-line)" stroke-width="4.5" stroke-linejoin="round"/>
+      <path d="M37 72C34 62 42 62 44 57C46 52 54 53 55 59C56 64 66 63 63 72Z" fill="#ff5fa8"/><ellipse cx="46" cy="47" rx="5" ry="6" fill="#ff8a3c"/><circle cx="56" cy="44" r="3.6" fill="#ff5fa8"/><circle cx="58" cy="54" r="2.6" fill="#ff8a3c"/>
+      <path d="M41 42L37 58" stroke="#d9c6ff" stroke-width="3.5" stroke-linecap="round"/>${mug.hat}${base}`,
+
+    // Disco rook: a stack of speakers with a castle top.
+    'piece-R-disco': `<rect x="29" y="32" width="42" height="41" rx="3" fill="#4b34a8" stroke="var(--piece-line)" stroke-width="4.5"/>
+      <circle cx="50" cy="59" r="11.5" fill="#1b1533" stroke="#3fe0f5" stroke-width="3.5"/><circle cx="50" cy="59" r="4.5" fill="#dfe8ff"/>
+      <circle cx="39" cy="41" r="4" fill="#1b1533" stroke="#ff5fb8" stroke-width="2.5"/><circle cx="61" cy="41" r="4" fill="#1b1533" stroke="#ff5fb8" stroke-width="2.5"/>
+      <path d="M25 8H38V17H44V8H56V17H62V8H75V27Q75 34 68 34H32Q25 34 25 27Z" ${body}/><path d="M34 26H42M46 26H54M58 26H66" stroke="#ff5fb8" stroke-width="4" stroke-linecap="round"/>${base}`,
+
+    // Disco queen: a glitter crown with a microphone for its middle tip.
+    'piece-Q-disco': `<path d="M46 24H54L53 58H47Z" fill="#3a3358" stroke="var(--piece-line)" stroke-width="4" stroke-linejoin="round"/>
+      <path d="M17 32L31 48L33 24L44 47L50 38L56 47L67 24L69 48L83 32L71 72H29Z" fill="#e8309c" stroke="var(--piece-line)" stroke-width="4.5" stroke-linejoin="round"/>
+      <path d="M29 63H71" stroke="#ffc933" stroke-width="5"/>${twinkle(37, 53, 5.5)}${twinkle(62, 54, 6.5)}${twinkle(50, 52, 4.5)}<g fill="#ffe27a"><circle cx="30" cy="54" r="1.8"/><circle cx="44" cy="58" r="1.6"/><circle cx="56" cy="58" r="1.6"/><circle cx="70" cy="55" r="1.8"/><circle cx="36" cy="40" r="1.6"/><circle cx="65" cy="41" r="1.6"/></g>
+      <circle cx="17" cy="30" r="5.5" fill="#3fe0f5" stroke="var(--piece-line)" stroke-width="4"/><circle cx="33" cy="21" r="5.5" fill="#ffe27a" stroke="var(--piece-line)" stroke-width="4"/><circle cx="67" cy="21" r="5.5" fill="#ffe27a" stroke="var(--piece-line)" stroke-width="4"/><circle cx="83" cy="30" r="5.5" fill="#3fe0f5" stroke="var(--piece-line)" stroke-width="4"/>
+      <circle cx="50" cy="14" r="11" fill="#cfd8f2" stroke="var(--piece-line)" stroke-width="4.5"/><path d="M43 9L55 21M49 5L59 15M57 8L45 20M51 5L41 15" stroke="#7d88b3" stroke-width="2"/><path d="M42 25H58" stroke="#ffc933" stroke-width="5" stroke-linecap="round"/>${base}`,
+
+    // Disco king: his cross and base. The page adds the big gold mirror ball, since it spins.
+    'king-disco': `<path d="M47.5 2.5H52.5Q56 2.5 56 6V8H62.5Q66 8 66 11.5V14Q66 17.5 62.5 17.5H56V30H44V17.5H37.5Q34 17.5 34 14V11.5Q34 8 37.5 8H44V6Q44 2.5 47.5 2.5Z" ${body}/>${base}`,
 
     // Party tricks, New Year's set. These keep their own colours.
     'trick-firecracker': `<path d="M61 30Q66 12 82 17" fill="none" stroke="#5b4636" stroke-width="6" stroke-linecap="round"/>
