@@ -93,9 +93,9 @@
 
     // New Year's king: a gold ingot under his cross. The page adds the whirlpool
     // of coins he stands in, since that keeps turning.
-    'king-ingot': `<path d="M44 2.5H56V9.5H66V19.5H56V34H44V19.5H34V9.5H44Z" ${body}/>
+    'king-ingot': `<path d="M47.5 2.5H52.5Q56 2.5 56 6V9.5H62.5Q66 9.5 66 13V16Q66 19.5 62.5 19.5H56V34H44V19.5H37.5Q34 19.5 34 16V13Q34 9.5 37.5 9.5H44V6Q44 2.5 47.5 2.5Z" ${body}/>
       <ellipse cx="50" cy="44" rx="23" ry="17" fill="#ffdf73" stroke="var(--piece-line)" stroke-width="4.5"/>
-      <path d="M10 36C19 48 33 52 50 52S81 48 90 36C100 66 84 89 50 89S0 66 10 36Z" fill="#ffc933" stroke="var(--piece-line)" stroke-width="4.5" stroke-linejoin="round"/>
+      <path d="M7 44C6 34 16 31 22 38C29 47 38 51 50 51S71 47 78 38C84 31 94 34 93 44C96 70 82 89 50 89S4 70 7 44Z" fill="#ffc933" stroke="var(--piece-line)" stroke-width="4.5" stroke-linejoin="round"/>
       <path d="M17 57Q22 71 34 78" fill="none" stroke="#fff3c4" stroke-width="5" stroke-linecap="round"/><path d="M36 40Q40 34 47 33" fill="none" stroke="#fff3c4" stroke-width="4" stroke-linecap="round"/>`,
 
     // Party tricks, New Year's set. These keep their own colours.
