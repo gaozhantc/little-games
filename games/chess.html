@@ -2702,6 +2702,8 @@
     const puff = (i, name) => `<circle class="${name}" r="0" fill="url(#chaosSmoke${i % 3})"/>`;
     // Puffs that close over the box again at the end, and some that curl around its edge.
     const edge = Array.from({ length: 12 }, (_, i) => [50 + 72 * Math.cos(i * Math.PI / 6), 50 + 72 * Math.sin(i * Math.PI / 6)]);
+    // Smoke that stays wrapped around both handles, so nobody can see who is holding them: [x, y, size].
+    const grips = [[-8, 4, 34], [4, 12, 28], [-18, -8, 30], [0, 0, 32], [10, -12, 30], [-10, -10, 24]];   // three on the bat, three on the knife
     const lid = [[50, 50], [15, 20], [85, 20], [15, 85], [85, 85], [50, 10], [50, 92]];
     svg.innerHTML = `<defs>${['#4b1a78', '#35105c', '#5d2391'].map((c, i) => `<radialGradient id="chaosSmoke${i}"><stop offset="0" stop-color="${c}"/><stop offset="0.55" stop-color="${c}" stop-opacity="0.92"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></radialGradient>`).join('')}</defs>
       <rect class="dark" x="${left}" y="${top}" width="800" height="800" fill="#2c0d4d" opacity="0"/>
@@ -2713,9 +2715,9 @@
         ${star('bonk', 42, 18)}${star('shink', 52, 74)}
         <g class="bat"><path d="M-4 0L-9 -72Q-10 -100 0 -100Q10 -100 9 -72L4 0Z" fill="#d99a55" stroke="#2b1608" stroke-width="4" stroke-linejoin="round"/><path d="M-4 -60L-3 -88" stroke="#f6cf98" stroke-width="4" stroke-linecap="round"/><path d="M-4 0L-5.5 -22H5.5L4 0Z" fill="#2b2b38" stroke="#2b1608" stroke-width="3"/><ellipse cy="1" rx="8" ry="4.5" fill="#2b2b38" stroke="#2b1608" stroke-width="3"/></g>
         <g class="knife"><path d="M0 0Q-11 -18 -10 -52H8V-8Z" fill="#dfe8f2" stroke="#1d2230" stroke-width="3.5" stroke-linejoin="round"/><path d="M3 -12V-48" stroke="#fff" stroke-width="3"/><rect x="-14" y="-59" width="26" height="8" rx="3" fill="#ffc933" stroke="#1d2230" stroke-width="3.5"/><rect x="-9" y="-92" width="16" height="34" rx="6" fill="#3a2a5c" stroke="#1d2230" stroke-width="3.5"/></g>
-        ${lid.map((_, i) => puff(i, 'lid')).join('')}</g>`;
+        ${grips.map((_, i) => puff(i, 'grip')).join('')}${lid.map((_, i) => puff(i, 'lid')).join('')}</g>`;
     const all = (name) => [...svg.querySelectorAll('.' + name)], one = (name) => svg.querySelector('.' + name);
-    const [puffEls, edgeEls, lidEls, actors] = ['puff', 'edge', 'lid', 'bishop'].map(all);
+    const [puffEls, edgeEls, lidEls, gripEls, actors] = ['puff', 'edge', 'lid', 'grip', 'bishop'].map(all);
     const [dark, scene, body, bat, knife] = ['dark', 'scene', 'victim', 'bat', 'knife'].map(one);
     const caps = all('cap'), fizz = all('fizz').map((g) => [...g.children]);
     const setPuff = (el, x, y, r, opacity) => { for (const [k, v] of [['cx', x], ['cy', y], ['r', r]]) el.setAttribute(k, Math.max(k === 'r' ? 0 : -9999, v).toFixed(1)); el.setAttribute('opacity', opacity.toFixed(2)); };
@@ -2767,6 +2769,10 @@
       const thrust = ms < STAB - 110 ? 70 + 25 * between(ms, KNIFE, STAB - 110) : 95 * (1 - Math.min(1, (ms - STAB + 110) / 110) ** 2);
       knife.setAttribute('transform', `translate(${(54 + 0.57 * thrust).toFixed(1)} ${(82 - 0.82 * thrust).toFixed(1)}) rotate(35)`);
       knife.setAttribute('opacity', between(ms, KNIFE, KNIFE + 120));
+      grips.forEach(([x, y, size], i) => {
+        const isBat = i < 3, [hx, hy] = isBat ? [-46, 48] : [54 + 0.57 * (thrust + 82), 82 - 0.82 * (thrust + 82)];
+        setPuff(gripEls[i], hx + x + 2 * Math.sin(ms / 170 + i * 2), hy + y + 2 * Math.cos(ms / 190 + i * 2), size, isBat ? between(ms, BAT - 150, BAT) : between(ms, KNIFE - 150, KNIFE));
+      });
       burst(one('bonk'), ms - HIT);
       burst(one('shink'), ms - STAB);
       const since = ms - (ms < STAB ? HIT : STAB), rattle = since > 0 ? 6 * Math.exp(-since / 90) * Math.sin(since / 13) : 0;
