@@ -486,8 +486,8 @@
 </head>
 <body>
 <!-- Raise the number when chess-pieces.js changes, so nobody is left with an old saved copy. Same for sounds.js. -->
-<script src="../chess-pieces.js?v=21"></script>
-<script src="../sounds.js?v=6"></script>
+<script src="../chess-pieces.js?v=22"></script>
+<script src="../sounds.js?v=7"></script>
 <script>window.Sounds = window.Sounds || { play() {}, setMuted() {}, isMuted: () => true };   // no sound file, no sound, but the game still works</script>
 
 <div class="page">
@@ -918,7 +918,7 @@
       tricks: {   // what they do is in DISCO
         P: { icon: '🎛️', sprite: 'trick-crank', piece: 'Pawn', name: 'Crank it up', uses: 1, hint: 'click the pawn to turn it up', text: 'needs 3 or more of your pawns side by side, off their starting row. Uses this turn, but next turn you get 2 moves in a row, and 1 more for every extra pawn: 4 pawns give 3 moves, 5 give 4, and so on. Giving check ends your turn early. Works once per game' },
         N: { icon: '🌙', sprite: 'moon', piece: 'Knight', name: 'Moonwalk', hint: 'click the piece to take', text: 'takes a piece, then moonwalks back to where it started' },
-        B: { icon: '⚡', sprite: 'trick-laser', piece: 'Bishop', name: 'Laser light', hint: 'click the piece to zap', text: 'fires a diagonal laser that bounces off the edges of the board up to 3 times and destroys the first enemy it reaches. Your own pieces and kings block it, and so does a corner' },
+        B: { icon: '🦹', sprite: 'trick-chaos', piece: 'Bishop', name: 'Chaos Criminal', hint: 'click the lonely piece', text: 'only works right after a capture. Pick any enemy piece that is all alone, with no other piece in the 8 squares around it. Purple smoke fills the board, and when it clears, that piece is gone. Never works on a king' },
         R: { icon: '🔊', sprite: 'trick-bass', piece: 'Rook', name: 'Bass drop', hint: 'click the rook to drop it', text: 'pushes every piece touching it one square away, yours too, if there is room. Enemies pushed off the board are gone, but kings hold on' },
         Q: { icon: '🔦', sprite: 'trick-spotlight', piece: 'Queen', name: 'Spotlight', hint: 'click the queen to start the show', text: 'makes every enemy touching her dance on the spot for 2 turns, except the king (they still guard squares)' },
         K: { icon: '🔄', sprite: 'trick-swap', piece: 'King', name: 'Dance swap', hint: 'click the piece to swap with', text: 'swaps places with any of your pieces, even to get out of check' },
@@ -1291,24 +1291,11 @@
     return row.length >= CRANK_ROW ? row : [];
   }
 
-  // Follows a laser until it meets a piece, a corner or its last bounce.
-  // Returns the corners of its path, ending on the piece, or null.
-  const LASER_BOUNCES = 3;
-  function laserPath(bd, from, dr, dc) {
-    let { r, c } = from, bounces = 0;
-    if (!inBounds(r + dr, c + dc)) return null;
-    const path = [{ r, c }];
-    for (;;) {
-      const offRow = r + dr < 0 || r + dr > 7, offCol = c + dc < 0 || c + dc > 7;
-      if (offRow || offCol) {
-        if ((offRow && offCol) || ++bounces > LASER_BOUNCES) return null;
-        path.push({ r, c });
-        if (offRow) dr = -dr; else dc = -dc;
-      }
-      r += dr; c += dc;
-      if (bd[idx(r, c)]) return [...path, { r, c }];
-    }
-  }
+  // Enemies with nobody at all in the 8 squares around them.
+  const loners = (bd, color) => bd.flatMap((p, i) => {
+    const q = { r: Math.floor(i / 8), c: i % 8 };
+    return isPrey(p, color) && !around(q).some((n) => pieceAt(bd, n)) ? [q] : [];
+  });
 
   // Where a bass drop sends each piece around the rook; `to` is null for an
   // enemy that falls off the board. Pieces with no room aren't listed.
@@ -1339,18 +1326,9 @@
       show: (from, to) => moonwalk(from, to),
     },
     B: {
-      aims: (bd, from) => {
-        const found = new Map();   // two beams can reach the same piece; keep the shorter one
-        for (const [dr, dc] of BISHOP_D) {
-          const path = laserPath(bd, from, dr, dc), end = path && path[path.length - 1];
-          if (!end || (end.r === from.r && end.c === from.c) || !isPrey(pieceAt(bd, end), pieceAt(bd, from).color)) continue;
-          const old = found.get(idx(end.r, end.c));
-          if (!old || old.path.length > path.length) found.set(idx(end.r, end.c), { ...end, path });
-        }
-        return [...found.values()];
-      },
+      aims: (bd, from) => (lastMove && lastMove.took ? loners(bd, pieceAt(bd, from).color) : []),
       play: (next, from, to, bd) => { next[idx(to.r, to.c)] = null; return [bd[idx(to.r, to.c)]]; },
-      show: (from, to) => fireLaser(from, to),
+      show: (from, to) => commitCrime(from, to),
     },
     R: {
       aims: (bd, from) => (bassPushes(bd, from).length ? [from] : []),
@@ -2704,42 +2682,97 @@
     });
   }
 
-  // The lamp charges up, then the beam shoots along its path and bounces.
-  async function fireLaser(from, to) {
-    const at = (q) => [(q.c - from.c) * 100 + 50, (q.r - from.r) * 100 + 50];
-    const points = to.path.map(at), d = 'M' + points.map((p) => p.join(' ')).join('L');
-    const lengths = points.slice(1).map((p, i) => Math.hypot(p[0] - points[i][0], p[1] - points[i][1]));
-    const total = lengths.reduce((a, b) => a + b, 0), FIRE = 480, HIT = FIRE + 200 + total * 0.45, END = HIT + 620;
-    const corners = points.slice(1, -1).map(([x, y], i) => ({ x, y, time: FIRE + (HIT - FIRE) * lengths.slice(0, i + 1).reduce((a, b) => a + b, 0) / total }));
-    const svg = stageArt(from, `<circle class="charge" cx="50" cy="50" fill="#ff8fd0"/>
-      ${[['#ff3fa4', 26, 0.35], ['#ff3fa4', 13, 0.9], ['#fff', 5, 1]].map(([color, width, opacity]) => `<path class="beam" d="${d}" fill="none" stroke="${color}" stroke-width="${width}" opacity="${opacity}" stroke-linejoin="round" stroke-dasharray="${total} ${total}"/>`).join('')}
-      ${corners.map(({ x, y }) => `<path class="spark" d="M0 -46L9 -11L44 -14L15 6L28 40L0 18L-28 40L-15 6L-44 -14L-9 -11Z" fill="#ffe96b" data-at="${x} ${y}"/>`).join('')}`);
-    const [charge, beams, sparks] = [svg.querySelector('.charge'), [...svg.querySelectorAll('.beam')], [...svg.querySelectorAll('.spark')]];
-    const place = dancer(from), victim = board[idx(to.r, to.c)];
-    let isHit = false;
-    Sounds.play('laser', { fire: FIRE, hit: HIT });
-    await playFrames(END, (ms) => {
-      const power = between(ms, 0, FIRE), over = between(ms, HIT + 80, HIT + 420);
-      const shake = ms < FIRE ? 0.03 * power * Math.sin(ms / 12) : 0;
-      place({ x: shake, sx: 1 + 0.15 * power * (1 - over), sy: 1 + 0.15 * power * (1 - over) });
-      charge.setAttribute('r', 48 * power);
-      charge.setAttribute('opacity', 0.55 * power * (1 - over));
-      const gone = Math.max(0, Math.min(1, (ms - FIRE) / (HIT - FIRE)));
-      for (const beam of beams) {
-        beam.setAttribute('stroke-dashoffset', total * (1 - gone));
-        beam.style.opacity = gone > 0 ? beam.getAttribute('opacity') * (1 - over) : 0;
-      }
-      corners.forEach(({ x, y, time }, i) => {
-        const since = ms - time, size = since > 0 ? Math.sin(Math.PI * Math.min(1, since / 380)) : 0;
-        sparks[i].setAttribute('transform', `translate(${x} ${y}) rotate(${ms / 3}) scale(${size.toFixed(2)})`);
-      });
-      if (ms >= HIT && !isHit) {
-        isHit = true;
-        pieceElOn(to).style.visibility = 'hidden';
-        playCaptureBurst(to, victim.type);
-        Sounds.play('capture', { size: captureSizeScale(victim.type) });
-      }
+  // The bishops spin, pop their caps and smoke out the whole board. One box
+  // clears, the lonely piece in it gets a visit, and then it was never there.
+  async function commitCrime(from, to) {
+    const POP = 750, SMOKE = 850, CLEAR = 2200, BAT = 2600, HIT = 3000, KNIFE = 3350, STAB = 3750, HIDE = 4050, LIFT = 4600, END = 5500;
+    const { color } = board[idx(from.r, from.c)], victim = board[idx(to.r, to.c)], victimEl = pieceElOn(to);
+    const bishops = board.flatMap((p, i) => (p && p.type === 'B' && p.color === color ? [{ r: Math.floor(i / 8), c: i % 8 }] : []));
+    const left = -from.c * 100, top = -from.r * 100, at = (q) => [(q.c - from.c) * 100, (q.r - from.r) * 100];
+    const [vx, vy] = at(to), side = (c) => `class="piece ${c === 'w' ? 'white-piece' : 'black-piece'}"`;
+    const svg = trickArt(from);
+    const star = (name, x, y) => `<path class="${name}" data-at="${x} ${y}" d="M0 -46L9 -11L44 -14L15 6L28 40L0 18L-28 40L-15 6L-44 -14L-9 -11Z" fill="#ffe96b" stroke="#7a3b00" stroke-width="3"/>`;
+    // Every puff starts at the nearest bishop and ends up in its own place in a grid over the board.
+    const puffs = Array.from({ length: 64 }, (_, i) => {
+      const x = left + (i % 8) * 110 + 15 + Math.random() * 30 - 15, y = top + Math.floor(i / 8) * 110 + 15 + Math.random() * 30 - 15;
+      const far = (q) => Math.hypot(at(q)[0] + 50 - x, at(q)[1] + 10 - y);
+      const source = bishops.reduce((a, b) => (far(b) < far(a) ? b : a));
+      return { x, y, sx: at(source)[0] + 50, sy: at(source)[1] + 10, start: SMOKE + Math.min(600, far(source) * 0.9), lift: LIFT + Math.random() * 350, size: 105 + Math.random() * 30, sway: Math.random() * 6 };
     });
+    const puff = (i, name) => `<circle class="${name}" r="0" fill="url(#chaosSmoke${i % 3})"/>`;
+    // Puffs that close over the box again at the end, and some that curl around its edge.
+    const edge = Array.from({ length: 12 }, (_, i) => [50 + 72 * Math.cos(i * Math.PI / 6), 50 + 72 * Math.sin(i * Math.PI / 6)]);
+    const lid = [[50, 50], [15, 20], [85, 20], [15, 85], [85, 85], [50, 10], [50, 92]];
+    svg.innerHTML = `<defs>${['#4b1a78', '#35105c', '#5d2391'].map((c, i) => `<radialGradient id="chaosSmoke${i}"><stop offset="0" stop-color="${c}"/><stop offset="0.55" stop-color="${c}" stop-opacity="0.92"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></radialGradient>`).join('')}</defs>
+      <rect class="dark" x="${left}" y="${top}" width="800" height="800" fill="#2c0d4d" opacity="0"/>
+      ${puffs.map((_, i) => puff(i, 'puff')).join('')}
+      ${bishops.map(() => `<g class="bishop"><g ${side(color)}><use href="#disco-flask" width="100" height="100"/><g class="fizz">${[0, 1, 2, 3, 4, 5].map((k) => `<circle r="${5 + k % 3 * 2}" fill="${['#ff5fa8', '#ff8a3c', '#b04dff'][k % 3]}"/>`).join('')}</g><g class="cap"><use href="#mug-hat" width="100" height="100"/></g></g></g>`).join('')}
+      <g class="scene" transform="translate(${vx - 30} ${vy - 30}) scale(1.6)" opacity="0"><rect width="100" height="100" fill="${getComputedStyle(boardEl.children[idx(to.r, to.c)]).backgroundColor}"/>
+        ${edge.map((_, i) => puff(i, 'edge')).join('')}
+        <g class="victim"><g ${side(victim.color)}><use href="${victimEl.querySelector('use').getAttribute('href')}" x="10" y="10" width="80" height="80"/></g></g>
+        ${star('bonk', 42, 18)}${star('shink', 52, 74)}
+        <g class="bat"><path d="M-4 0L-9 -72Q-10 -100 0 -100Q10 -100 9 -72L4 0Z" fill="#d99a55" stroke="#2b1608" stroke-width="4" stroke-linejoin="round"/><path d="M-4 -60L-3 -88" stroke="#f6cf98" stroke-width="4" stroke-linecap="round"/><path d="M-4 0L-5.5 -22H5.5L4 0Z" fill="#2b2b38" stroke="#2b1608" stroke-width="3"/><ellipse cy="1" rx="8" ry="4.5" fill="#2b2b38" stroke="#2b1608" stroke-width="3"/></g>
+        <g class="knife"><path d="M0 0Q-11 -18 -10 -52H8V-8Z" fill="#dfe8f2" stroke="#1d2230" stroke-width="3.5" stroke-linejoin="round"/><path d="M3 -12V-48" stroke="#fff" stroke-width="3"/><rect x="-14" y="-59" width="26" height="8" rx="3" fill="#ffc933" stroke="#1d2230" stroke-width="3.5"/><rect x="-9" y="-92" width="16" height="34" rx="6" fill="#3a2a5c" stroke="#1d2230" stroke-width="3.5"/></g>
+        ${lid.map((_, i) => puff(i, 'lid')).join('')}</g>`;
+    const all = (name) => [...svg.querySelectorAll('.' + name)], one = (name) => svg.querySelector('.' + name);
+    const [puffEls, edgeEls, lidEls, actors] = ['puff', 'edge', 'lid', 'bishop'].map(all);
+    const [dark, scene, body, bat, knife] = ['dark', 'scene', 'victim', 'bat', 'knife'].map(one);
+    const caps = all('cap'), fizz = all('fizz').map((g) => [...g.children]);
+    const setPuff = (el, x, y, r, opacity) => { for (const [k, v] of [['cx', x], ['cy', y], ['r', r]]) el.setAttribute(k, Math.max(k === 'r' ? 0 : -9999, v).toFixed(1)); el.setAttribute('opacity', opacity.toFixed(2)); };
+    const burst = (el, since) => { const [x, y] = el.dataset.at.split(' '); el.setAttribute('transform', `translate(${x} ${y}) scale(${since > 0 && since < 320 ? (0.95 * Math.sin(Math.PI * since / 320)).toFixed(2) : 0})`); };
+    for (const q of bishops) pieceElOn(q).style.visibility = 'hidden';
+    let isCovered = false;
+    Sounds.play('chaos', { pop: POP, smoke: SMOKE, clear: CLEAR, swing: HIT - 160, hit: HIT, draw: KNIFE, stab: STAB, hide: HIDE, lift: LIFT, end: END });
+    await playFrames(END, (ms) => {
+      const lift = between(ms, LIFT, LIFT + 500);
+      dark.setAttribute('opacity', between(ms, SMOKE + 500, CLEAR - 100) * (1 - lift));
+      puffs.forEach(({ x, y, sx, sy, start, lift: gone, size, sway }, i) => {
+        const grow = between(ms, start, start + 650), leave = between(ms, gone, gone + 520);
+        setPuff(puffEls[i], sx + (x - sx) * grow + 9 * Math.sin(ms / 420 + sway), sy + (y - sy) * grow + 9 * Math.cos(ms / 500 + sway) - 50 * leave, size * (0.15 + 0.85 * grow) * (1 + 0.4 * leave), ms < start ? 0 : 1 - leave);
+      });
+
+      // Up they jump and around they spin, then the caps fly off and they shake the smoke out.
+      const up = between(ms, 0, 350), spin = between(ms, 80, POP), shake = ms > POP ? 5 * Math.sin(ms / 22) : 0;
+      actors.forEach((el, i) => {
+        const [x, y] = at(bishops[i]), flip = Math.cos(4 * Math.PI * spin);
+        el.setAttribute('transform', `translate(${x + 50} ${y + 88 - 32 * up}) rotate(${shake.toFixed(1)}) scale(${(1.08 * (Math.abs(flip) < 0.12 ? 0.12 : flip)).toFixed(3)} 1.08) translate(-50 -88)`);
+        el.setAttribute('opacity', 1 - between(ms, CLEAR - 450, CLEAR - 100));
+        const fly = Math.max(0, ms - POP) / 700;
+        caps[i].setAttribute('transform', `translate(${(45 * fly * (i % 2 ? -1 : 1)).toFixed(1)} ${(-190 * fly + 130 * fly * fly).toFixed(1)}) rotate(${(520 * fly).toFixed(0)} 50 22)`);
+        fizz[i].forEach((drop, k) => {
+          const t = ((ms - POP) / 420 + k / 6) % 1;
+          drop.setAttribute('transform', `translate(${(50 + (k - 2.5) * 13 * t).toFixed(1)} ${(36 - 75 * t + 45 * t * t).toFixed(1)}) scale(${ms > POP ? (1 - 0.6 * t).toFixed(2) : 0})`);
+        });
+      });
+
+      // Nobody can see the real pieces now: the bishops are back, and the loner is not.
+      if (ms >= CLEAR && !isCovered) {
+        isCovered = true;
+        victimEl.style.visibility = 'hidden';
+        for (const q of bishops) pieceElOn(q).style.visibility = '';
+      }
+
+      // The scene of the crime, a little larger than life so it's easy to see on a phone.
+      const shown = between(ms, CLEAR, CLEAR + 350), close = between(ms, HIDE, HIDE + 400);
+      scene.setAttribute('opacity', ms > LIFT ? 1 - lift : shown);
+      if (ms > HIDE + 420) for (const el of [body, bat, knife, scene.querySelector('rect')]) el.style.display = 'none';
+      edgeEls.forEach((el, i) => setPuff(el, edge[i][0] + 3 * Math.sin(ms / 200 + i), edge[i][1] + 3 * Math.cos(ms / 230 + i), 64 - 30 * shown + 8 * close, 1));
+      lidEls.forEach((el, i) => setPuff(el, lid[i][0], lid[i][1] - 30 * lift, 70 * between(ms, HIDE + i * 20, HIDE + 300 + i * 20) * (1 + 0.4 * lift), 1));
+      const fall = Math.max(0, Math.min(1, (ms - HIT) / 260)) ** 2, scared = ms < HIT ? 1.6 * between(ms, BAT, BAT + 200) * Math.sin(ms / 14) : 0;
+      const jolt = ms > STAB ? 7 * Math.exp(-(ms - STAB) / 90) * Math.sin((ms - STAB) / 14) : 0;
+      body.setAttribute('transform', `translate(${(50 - 36 * fall + scared).toFixed(1)} ${(88 - 14 * fall + jolt).toFixed(1)}) rotate(${(90 * fall).toFixed(1)}) translate(-50 -88)`);
+      const swing = ms < HIT - 160 ? -50 - 25 * between(ms, BAT + 100, HIT - 160) : -75 + 140 * ((ms < HIT ? (ms - HIT + 160) / 160 : 1) ** 2) + 25 * between(ms, HIT, HIT + 120);
+      bat.setAttribute('transform', `translate(-46 48) rotate(${swing.toFixed(1)})`);
+      bat.setAttribute('opacity', between(ms, BAT, BAT + 120) * (1 - between(ms, HIT + 180, HIT + 330)));
+      const thrust = ms < STAB - 110 ? 70 + 25 * between(ms, KNIFE, STAB - 110) : 95 * (1 - Math.min(1, (ms - STAB + 110) / 110) ** 2);
+      knife.setAttribute('transform', `translate(${(54 + 0.57 * thrust).toFixed(1)} ${(82 - 0.82 * thrust).toFixed(1)}) rotate(35)`);
+      knife.setAttribute('opacity', between(ms, KNIFE, KNIFE + 120));
+      burst(one('bonk'), ms - HIT);
+      burst(one('shink'), ms - STAB);
+      const since = ms - (ms < STAB ? HIT : STAB), rattle = since > 0 ? 6 * Math.exp(-since / 90) * Math.sin(since / 13) : 0;
+      boardEl.style.transform = Math.abs(rattle) > 0.2 ? `translate(${rattle.toFixed(1)}px, 0)` : '';
+    });
+    boardEl.style.transform = '';
   }
 
   // The speakers pump faster and faster, then the drop pushes everyone away.
@@ -2932,7 +2965,7 @@
     // Captures, pawn moves and tricks can't be reversed, so they restart the count.
     halfmoveClock = allCaptured.length || piece.type === 'P' || to.trick ? 0 : halfmoveClock + 1;
 
-    lastMove = { from, to, promo: promoType };
+    lastMove = { from, to, promo: promoType, took: allCaptured.length };
     selected = null;
     legalForSelected = [];
     if (!to.trick && piece.type === 'R' && allCaptured.length && chessSet === 'newyear' && usesTricks(piece)) fuelRook(to);

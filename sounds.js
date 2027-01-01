@@ -241,10 +241,24 @@ window.Sounds = (() => {
       k.noise(t + back, end - back, 900, 500, 0.1, { q: 2, rise: (end - back) / 2 });
       k.chord(t + end, [392, 466.16, 587.33, 698.46], 0.45, 0.07);
     },
-    laser: (k, t, { fire, hit }) => {
-      k.tone(t, fire, 200, 1400, 0.25, { rise: fire * 0.8 });
-      for (let i = 0; i < 3; i++) k.tone(t + fire + i * (hit - fire) / 3, 0.2, 2600, 240, 0.38, { wave: 'sawtooth' });
-      k.tone(t + fire, hit - fire + 0.1, 1500, 1250, 0.14, { wave: 'square' });
+    // Two caps pop, smoke hisses out, it goes quiet... bonk, shink, and the smoke takes it all away.
+    chaos: (k, t, { pop, smoke, clear, swing, hit, draw, stab, hide, lift, end }) => {
+      k.whoosh(t, pop, 300, 1700, 0.3);
+      k.bubbles(t + 0.1, clear, 26, 0.1);
+      for (const d of [0, 0.06]) { k.tone(t + pop + d, 0.1, 320, 950, 0.4); k.noise(t + pop + d, 0.05, 2500, 1200, 0.5); }
+      k.noise(t + smoke, clear - smoke, 2600, 500, 0.4, { q: 0.6, rise: 0.3 });
+      for (const p of [55, 58.27, 82.41]) k.tone(t + smoke, hide - smoke + 0.4, p, p, 0.14, { wave: 'sawtooth', rise: 1.2 });
+      for (const [d, p] of [[0.1, 311.13], [0.3, 293.66], [0.5, 277.18]]) k.bell(t + clear + d, p, 0.5, 0.16);   // uh-oh
+      k.whoosh(t + swing, hit - swing + 0.05, 500, 2200, 0.5);
+      k.knock(t + hit, 1);
+      k.noise(t + hit, 0.07, 1500, 700, 0.9, { q: 0.8, rise: 0.001 });
+      k.tone(t + hit + 0.24, 0.16, 110, 50, 0.6);   // it drops to the floor
+      k.noise(t + draw, 0.3, 4200, 8500, 0.22, { q: 5, rise: 0.15 });
+      k.tone(t + draw, 0.35, 3100, 3900, 0.07);
+      k.noise(t + stab, 0.06, 7000, 2500, 0.7, { q: 0.7, rise: 0.001 });
+      k.tone(t + stab, 0.14, 170, 60, 0.6);
+      k.whoosh(t + hide, 0.5, 1500, 300, 0.4);
+      k.whoosh(t + lift, end - lift, 300, 2400, 0.3);
     },
     bassdrop: (k, t, { drop }) => {
       k.noise(t, drop, 300, 6000, 0.3, { q: 1, rise: drop * 0.9 });

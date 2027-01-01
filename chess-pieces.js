@@ -60,6 +60,11 @@
   window.mirrorBall = mirrorBall;
   const twinkle = (x, y, r) => `<path d="M${x} ${y - r}Q${x} ${y} ${x + r} ${y}Q${x} ${y} ${x} ${y + r}Q${x} ${y} ${x - r} ${y}Q${x} ${y} ${x} ${y - r}Z" fill="#fff"/>`;
 
+  // The disco bishop's lava lamp.
+  const lamp = `<path d="M39 36H61L68 60L62 74H38L32 60Z" fill="#6a35d9" stroke="var(--piece-line)" stroke-width="4.5" stroke-linejoin="round"/>
+      <path d="M37 72C34 62 42 62 44 57C46 52 54 53 55 59C56 64 66 63 63 72Z" fill="#ff5fa8"/><ellipse cx="46" cy="47" rx="5" ry="6" fill="#ff8a3c"/><circle cx="56" cy="44" r="3.6" fill="#ff5fa8"/><circle cx="58" cy="54" r="2.6" fill="#ff8a3c"/>
+      <path d="M41 42L37 58" stroke="#d9c6ff" stroke-width="3.5" stroke-linecap="round"/>`;
+
   const drawings = {
     'piece-P': `<path d="M42 48C42 60 34 65 32 72H68C66 65 58 60 58 48Z" ${body}/><circle cx="50" cy="31" r="16" ${body}/>
       <rect x="35" y="45" width="30" height="9" rx="4.5" ${body}/><path d="M42 28Q44 23 49 22" ${detail}/>${base}`,
@@ -134,9 +139,8 @@
       <circle cx="25" cy="47" r="2.2" fill="var(--piece-detail)"/>${base}`,
 
     // Disco bishop: a lava lamp under the bishop's hat.
-    'piece-B-disco': `<path d="M39 36H61L68 60L62 74H38L32 60Z" fill="#6a35d9" stroke="var(--piece-line)" stroke-width="4.5" stroke-linejoin="round"/>
-      <path d="M37 72C34 62 42 62 44 57C46 52 54 53 55 59C56 64 66 63 63 72Z" fill="#ff5fa8"/><ellipse cx="46" cy="47" rx="5" ry="6" fill="#ff8a3c"/><circle cx="56" cy="44" r="3.6" fill="#ff5fa8"/><circle cx="58" cy="54" r="2.6" fill="#ff8a3c"/>
-      <path d="M41 42L37 58" stroke="#d9c6ff" stroke-width="3.5" stroke-linecap="round"/>${mug.hat}${base}`,
+    'piece-B-disco': lamp + mug.hat + base,
+    'disco-flask': lamp + base,   // with its cap off
 
     // Disco rook: a stack of speakers with a castle top.
     'piece-R-disco': `<rect x="29" y="32" width="42" height="41" rx="3" fill="#4b34a8" stroke="var(--piece-line)" stroke-width="4.5"/>
@@ -161,7 +165,7 @@
 
     // Party tricks, disco set.
     'trick-crank': `<path d="M20 84A44 44 0 1 1 80 84" fill="none" stroke="#5c1152" stroke-width="18" stroke-linecap="round"/><path d="M20 84A44 44 0 1 1 80 84" fill="none" stroke="#ffe27a" stroke-width="9" stroke-linecap="round"/><circle cx="50" cy="54" r="27" fill="#ff4fb0" stroke="#5c1152" stroke-width="6"/><path d="M53 51L67 37" stroke="#fff" stroke-width="9" stroke-linecap="round"/>`,
-    'trick-laser': `<path d="M8 20L58 88L92 30" fill="none" stroke="#5c1152" stroke-width="26" stroke-linejoin="round" stroke-linecap="round"/><path d="M8 20L58 88L92 30" fill="none" stroke="#ff3fa4" stroke-width="16" stroke-linejoin="round" stroke-linecap="round"/><path d="M8 20L58 88L92 30" fill="none" stroke="#fff" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>`,
+    'trick-chaos': `<path d="M27 88C8 88 2 70 14 60C4 44 18 28 33 32C38 12 66 10 71 31C88 28 98 46 87 59C98 72 90 88 73 88Z" fill="#6a2ba8" stroke="#2a0c4a" stroke-width="6" stroke-linejoin="round"/><path d="M30 44L46 52M70 44L54 52" stroke="#fff" stroke-width="7" stroke-linecap="round"/><circle cx="37" cy="58" r="6" fill="#fff"/><circle cx="63" cy="58" r="6" fill="#fff"/><path d="M34 72Q50 84 66 72" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round"/>`,
     'trick-bass': `<circle cx="50" cy="50" r="44" fill="#4b34a8" stroke="#1b1533" stroke-width="6"/><circle cx="50" cy="50" r="28" fill="#1b1533" stroke="#3fe0f5" stroke-width="7"/><circle cx="50" cy="50" r="11" fill="#fff"/>`,
     'trick-spotlight': `<path d="M50 20L96 92Q50 104 4 92Z" fill="#ffe96b" stroke="#a86d12" stroke-width="5" stroke-linejoin="round"/><rect x="32" y="4" width="36" height="26" rx="7" fill="#4b4673" stroke="#1b1533" stroke-width="5"/>`,
     'trick-swap': `<g fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M14 44Q20 14 52 16Q72 18 80 34M84 12V36H60M86 56Q80 86 48 84Q28 82 20 66M16 88V64H40" stroke="#0d4f63" stroke-width="19"/><path d="M14 44Q20 14 52 16Q72 18 80 34M84 12V36H60M86 56Q80 86 48 84Q28 82 20 66M16 88V64H40" stroke="#35d6e8" stroke-width="10"/></g>`,
