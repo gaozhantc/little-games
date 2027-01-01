@@ -481,7 +481,7 @@
 </head>
 <body>
 <!-- Raise the number when chess-pieces.js changes, so nobody is left with an old saved copy. -->
-<script src="../chess-pieces.js?v=13"></script>
+<script src="../chess-pieces.js?v=14"></script>
 
 <div class="page">
   <a class="back-link" href="../index.html">← Little Games</a>
@@ -611,7 +611,7 @@
     // always plays with the usual pieces.
     const { pieces } = CHESS_SETS[chessSet];
     const special = pieces && tricksLeft && type in tricksLeft[color] && pieces[type];
-    el.appendChild(special === 'queen-crown' ? queenSprite() : sprite(special || 'piece-' + type));
+    el.appendChild(special === 'queen-crown' ? queenSprite() : special === 'king-ingot' ? kingSprite() : sprite(special || 'piece-' + type));
   }
 
   // A bank note that moves like cloth: a strip of hinged pieces held at
@@ -743,6 +743,61 @@
     if (wavingQueens.size) requestAnimationFrame(waveNotes);
   }
 
+  // The New Year's king, standing in a whirlpool of coins and ingots, drawn into
+  // `parent` on a 100x100 grid. Returns draw(turn), which sets how far the
+  // whirlpool has turned, in radians.
+  function whirlpoolKing(parent) {
+    const gold = [...Array.from({ length: 8 }, (_, i) => ({ id: i % 4 === 1 ? 'trick-ingot' : 'coin', size: i % 4 === 1 ? 24 : 18, rx: 39, ry: 14, at: i * Math.PI / 4, pace: 1 })),
+      ...Array.from({ length: 3 }, (_, i) => ({ id: 'coin', size: 12, rx: 21, ry: 6, at: i * Math.PI * 2 / 3 + 0.3, pace: 1.7 }))];
+    parent.innerHTML = `<ellipse cx="50" cy="79" rx="45" ry="18" fill="var(--piece-fill)" stroke="var(--piece-line)" stroke-width="4.5"/>
+      <path class="swirl" fill="none" stroke="var(--piece-trim)" stroke-width="3.5" stroke-linecap="round"/><g class="far"></g><use href="#king-ingot" x="8" y="0" width="84" height="84"/><g class="near"></g>`;
+    const [swirl, far, near] = ['.swirl', '.far', '.near'].map((s) => parent.querySelector(s));
+    const items = gold.map((g) => {
+      const el = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+      el.setAttribute('href', '#' + g.id);
+      for (const [name, value] of [['x', -g.size / 2], ['y', -g.size / 2], ['width', g.size], ['height', g.size]]) el.setAttribute(name, value);
+      return { ...g, el };
+    });
+    return (turn) => {
+      // Three arms winding in towards the middle.
+      swirl.setAttribute('d', [0, 1, 2].map((arm) => Array.from({ length: 9 }, (_, i) => {
+        const out = 0.3 + i * 0.075, a = turn + arm * 2.094 - out * 2.6;
+        return `${i ? 'L' : 'M'}${(50 + 44 * out * Math.cos(a)).toFixed(1)} ${(79 + 17 * out * Math.sin(a)).toFixed(1)}`;
+      }).join('')).join(''));
+      for (const g of items) {
+        const a = g.at + turn * g.pace, depth = Math.sin(a), home = depth > 0 ? near : far;
+        if (g.el.parentNode !== home) home.appendChild(g.el);
+        g.el.setAttribute('transform', `translate(${(50 + g.rx * Math.cos(a)).toFixed(1)} ${(80 + g.ry * depth - 2 * Math.sin(a * 2 + g.at)).toFixed(1)}) rotate(${(18 * Math.sin(a * 2)).toFixed(1)}) scale(${(0.9 + 0.12 * depth).toFixed(2)})`);
+      }
+    };
+  }
+
+  const WHIRL = 1 / 900;   // radians per millisecond
+  const whirlingKings = new Set();
+
+  function kingSprite() {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('class', 'sprite');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.setAttribute('viewBox', '0 0 100 100');
+    svg.style.overflow = 'visible';
+    const draw = whirlpoolKing(svg);
+    draw(performance.now() * WHIRL);   // by the clock, so redrawing the board doesn't make it jump
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      whirlingKings.add({ svg, draw });
+      if (whirlingKings.size === 1) requestAnimationFrame(whirlKings);
+    }
+    return svg;
+  }
+
+  function whirlKings() {
+    for (const king of whirlingKings) {
+      if (king.svg.isConnected) king.draw(performance.now() * WHIRL);
+      else whirlingKings.delete(king);
+    }
+    if (whirlingKings.size) requestAnimationFrame(whirlKings);
+  }
+
   function drawFrozen(el, turns) {
     const mark = document.createElement('span');
     mark.className = 'frozen-mark';
@@ -760,7 +815,7 @@
     classic: { name: 'Classic', tricks: null },
     newyear: {
       name: "New Year's",
-      pieces: { P: 'piece-P-coin', N: 'piece-N-lantern', B: 'piece-B-beer', R: 'piece-R-firework', Q: 'queen-crown' },   // drawings that replace the usual ones, except for a bot
+      pieces: { P: 'piece-P-coin', N: 'piece-N-lantern', B: 'piece-B-beer', R: 'piece-R-firework', Q: 'queen-crown', K: 'king-ingot' },   // drawings that replace the usual ones, except for a bot
       tricks: {
         P: { icon: '🧨', sprite: 'trick-firecracker', piece: 'Pawn', name: 'Firecracker', uses: 4, text: 'blows itself up with every enemy piece touching it, except the king. Works 4 times per game' },
         N: { icon: '🏮', sprite: 'trick-lantern', piece: 'Knight', name: 'Lantern flight', text: 'puffs up and floats to any empty square' },
@@ -2215,11 +2270,12 @@
     const dx = (to.c - from.c) * 100, dy = (to.r - from.r) * 100;
     const rays = Array.from({ length: 12 }, (_, i) => `<path d="M0 0L-13 -105L13 -105Z" transform="rotate(${i * 30})"/>`).join('');
     svg.innerHTML = `<g class="rays" fill="#ffd23f">${rays}</g>
-      <g class="king"><use href="#piece-K" x="0" y="0" width="100" height="100"/><g class="hat"><use href="#fortune-hat" x="0" y="-14" width="100" height="100"/></g></g>
+      <g class="king"><g class="pool"></g><g class="hat"><use href="#fortune-hat" x="0" y="-14" width="100" height="100"/></g></g>
       <g class="burst" fill="#ffd23f">${rays}</g><g class="pawn"><use href="#piece-P-coin" x="10" y="10" width="80" height="80"/></g>
       ${Array.from({ length: 22 }, (_, i) => `<use class="gold" href="#${i % 4 ? 'coin' : 'trick-ingot'}" x="-13" y="-13" width="26" height="26"/>`).join('')}`;
     const [halo, king, hat, burst, pawn] = ['.rays', '.king', '.hat', '.burst', '.pawn'].map((s) => svg.querySelector(s));
     const gold = [...svg.querySelectorAll('.gold')];
+    const whirl = whirlpoolKing(svg.querySelector('.pool')), began = performance.now() * WHIRL;
     const THROW = 480, FLIGHT = 620, GAP = 24, RISE = THROW + FLIGHT + gold.length * GAP - 180, END = RISE + 620;
     await playFrames(END, (ms) => {
       const out = between(ms, END - 220, END);
@@ -2229,6 +2285,7 @@
       const fall = Math.min(1, ms / 260), bounce = ms > 260 ? 16 * Math.abs(Math.sin((ms - 260) / 62)) * Math.exp(-(ms - 260) / 90) : 0;
       hat.setAttribute('transform', `translate(0 ${-150 * (1 - fall * fall) - bounce - 60 * out})`);
       hat.setAttribute('opacity', Math.min(1, ms / 120) * (1 - out));
+      whirl(began + ms * WHIRL + 14 * between(ms, 150, END));   // spins up, then slows down again
       const throwing = ms > THROW && ms < RISE ? Math.abs(Math.sin((ms - THROW) / 85)) : 0;
       king.setAttribute('transform', `translate(50 ${95 - 9 * throwing}) scale(${1.08 - 0.05 * throwing} ${1.08 + 0.05 * throwing}) translate(-50 -95)`);
       gold.forEach((el, i) => {

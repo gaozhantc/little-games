@@ -91,6 +91,13 @@
       <path d="M50 40C53 26 78 24 83 40C86 53 74 60 70 72H30C26 60 14 53 17 40C22 24 47 26 50 40Z" ${body}/>
       <path d="M50 42V60M30 44Q32 53 38 60M70 44Q68 53 62 60" ${detail}/>${base}`,
 
+    // New Year's king: a gold ingot under his cross. The page adds the whirlpool
+    // of coins he stands in, since that keeps turning.
+    'king-ingot': `<path d="M45 5H55V12H63V21H55V36H45V21H37V12H45Z" ${body}/>
+      <ellipse cx="50" cy="47" rx="17" ry="14" fill="#ffdf73" stroke="var(--piece-line)" stroke-width="4.5"/>
+      <path d="M13 40C21 51 34 56 50 56S79 51 87 40C92 62 78 79 50 79S8 62 13 40Z" fill="#ffc933" stroke="var(--piece-line)" stroke-width="4.5" stroke-linejoin="round"/>
+      <path d="M22 59Q28 69 40 72" fill="none" stroke="#fff3c4" stroke-width="4" stroke-linecap="round"/><path d="M44 42Q46 38 51 37" fill="none" stroke="#fff3c4" stroke-width="3" stroke-linecap="round"/>`,
+
     // Party tricks, New Year's set. These keep their own colours.
     'trick-firecracker': `<path d="M61 30Q66 12 82 17" fill="none" stroke="#5b4636" stroke-width="6" stroke-linecap="round"/>
       <path d="M84 3L88 12L98 13L90 20L93 30L84 25L75 30L77 20L70 13L80 12Z" fill="#ffd23f" stroke="#e8871e" stroke-width="3" stroke-linejoin="round"/>
