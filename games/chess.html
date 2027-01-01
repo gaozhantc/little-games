@@ -481,7 +481,7 @@
 </head>
 <body>
 <!-- Raise the number when chess-pieces.js changes, so nobody is left with an old saved copy. -->
-<script src="../chess-pieces.js?v=14"></script>
+<script src="../chess-pieces.js?v=15"></script>
 
 <div class="page">
   <a class="back-link" href="../index.html">← Little Games</a>
@@ -743,15 +743,24 @@
     if (wavingQueens.size) requestAnimationFrame(waveNotes);
   }
 
-  // The New Year's king, standing in a whirlpool of coins and ingots, drawn into
-  // `parent` on a 100x100 grid. Returns draw(turn), which sets how far the
-  // whirlpool has turned, in radians.
+  // The New Year's king, sitting in a whirlpool of coins and ingots that runs
+  // behind him and across his front, drawn into `parent` on a 100x100 grid.
+  // Returns draw(turn), which sets how far the whirlpool has turned, in radians.
   function whirlpoolKing(parent) {
-    const gold = [...Array.from({ length: 8 }, (_, i) => ({ id: i % 4 === 1 ? 'trick-ingot' : 'coin', size: i % 4 === 1 ? 24 : 18, rx: 39, ry: 14, at: i * Math.PI / 4, pace: 1 })),
-      ...Array.from({ length: 3 }, (_, i) => ({ id: 'coin', size: 12, rx: 21, ry: 6, at: i * Math.PI * 2 / 3 + 0.3, pace: 1.7 }))];
-    parent.innerHTML = `<ellipse cx="50" cy="79" rx="45" ry="18" fill="var(--piece-fill)" stroke="var(--piece-line)" stroke-width="4.5"/>
-      <path class="swirl" fill="none" stroke="var(--piece-trim)" stroke-width="3.5" stroke-linecap="round"/><g class="far"></g><use href="#king-ingot" x="8" y="0" width="84" height="84"/><g class="near"></g>`;
-    const [swirl, far, near] = ['.swirl', '.far', '.near'].map((s) => parent.querySelector(s));
+    // Two rings of gold, the lower one wider and slower.
+    const gold = Array.from({ length: 14 }, (_, i) => {
+      const isIngot = i % 3 === 1, low = i < 8;
+      return {
+        id: isIngot ? 'trick-ingot' : 'coin', size: (isIngot ? 23 : 18) * (low ? 1 : 0.72), at: (low ? i / 8 : i / 6 + 0.06) * Math.PI * 2,
+        ...(low ? { rx: 47, ry: 14, y: 83, pace: 1 } : { rx: 46, ry: 11, y: 69, pace: 1.5 }),
+      };
+    });
+    // Streams of water: how wide, deep and low each one runs, how fast, where it starts and how long it is.
+    const streams = [[49, 15, 82, 1, 3], [46, 11, 69, 1.5, 2], [33, 7, 93, 1.25, 2]].flatMap(([rx, ry, y, pace, count]) =>
+      Array.from({ length: count }, (_, i) => ({ rx, ry, y, pace, at: y + i * Math.PI * 2 / count, length: 3.8 / count })));
+    const water = '<path class="edge" fill="none" stroke="var(--piece-line)" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/><path class="water" fill="none" stroke="var(--piece-fill)" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>';
+    parent.innerHTML = `<g class="far">${water}</g><use href="#king-ingot" width="100" height="100"/><g class="near">${water}</g>`;
+    const sides = ['.far', '.near'].map((s) => parent.querySelector(s));
     const items = gold.map((g) => {
       const el = document.createElementNS('http://www.w3.org/2000/svg', 'use');
       el.setAttribute('href', '#' + g.id);
@@ -759,15 +768,22 @@
       return { ...g, el };
     });
     return (turn) => {
-      // Three arms winding in towards the middle.
-      swirl.setAttribute('d', [0, 1, 2].map((arm) => Array.from({ length: 9 }, (_, i) => {
-        const out = 0.3 + i * 0.075, a = turn + arm * 2.094 - out * 2.6;
-        return `${i ? 'L' : 'M'}${(50 + 44 * out * Math.cos(a)).toFixed(1)} ${(79 + 17 * out * Math.sin(a)).toFixed(1)}`;
-      }).join('')).join(''));
+      const paths = ['', ''];   // behind him, in front of him
+      for (const { rx, ry, y, pace, at, length } of streams) {
+        let last = -1;
+        for (let i = 0; i <= 16; i++) {
+          const a = turn * pace + at + length * i / 16, side = Math.sin(a) > 0 ? 1 : 0;
+          const point = `${(50 + rx * Math.cos(a)).toFixed(1)} ${(y + ry * Math.sin(a)).toFixed(1)}`;
+          if (last >= 0 && side !== last) paths[last] += 'L' + point;   // no gap where it comes round the side
+          paths[side] += (side === last ? 'L' : 'M') + point;
+          last = side;
+        }
+      }
+      sides.forEach((g, side) => { for (const el of g.querySelectorAll('path')) el.setAttribute('d', paths[side]); });
       for (const g of items) {
-        const a = g.at + turn * g.pace, depth = Math.sin(a), home = depth > 0 ? near : far;
+        const a = g.at + turn * g.pace, depth = Math.sin(a), home = sides[depth > 0 ? 1 : 0];
         if (g.el.parentNode !== home) home.appendChild(g.el);
-        g.el.setAttribute('transform', `translate(${(50 + g.rx * Math.cos(a)).toFixed(1)} ${(80 + g.ry * depth - 2 * Math.sin(a * 2 + g.at)).toFixed(1)}) rotate(${(18 * Math.sin(a * 2)).toFixed(1)}) scale(${(0.9 + 0.12 * depth).toFixed(2)})`);
+        g.el.setAttribute('transform', `translate(${(50 + g.rx * Math.cos(a)).toFixed(1)} ${(g.y + g.ry * depth - 2 * Math.sin(a * 2 + g.at)).toFixed(1)}) rotate(${(18 * Math.sin(a * 2)).toFixed(1)}) scale(${(0.9 + 0.12 * depth).toFixed(2)})`);
       }
     };
   }
