@@ -358,23 +358,10 @@
     0%, 100% { transform: scale(1.25) rotate(-4deg); filter: drop-shadow(0 0 5px #ff3b1e); }
     50%      { transform: scale(1.32) rotate(4deg); filter: drop-shadow(0 0 14px #ffb01e); }
   }
-  /* How many more turns an immobilised piece has to sit out. */
-  .frozen-mark {
-    position: absolute;
-    left: calc(var(--sq) * -0.07);
-    top: calc(var(--sq) * -0.07);
-    display: flex;
-    align-items: center;
-    font-size: calc(var(--sq) * 0.27);
-    font-weight: 800;
-    line-height: 1;
-    color: #0b4f9e;
-    background: #fff;
-    border-radius: 99px;
-    padding: 0 calc(var(--sq) * 0.08) 0 calc(var(--sq) * 0.03);
-    box-shadow: 0 1px 2px rgba(0,0,0,0.4);
-  }
-  .frozen-mark .sprite { width: calc(var(--sq) * 0.28); height: calc(var(--sq) * 0.28); }
+  /* A piece blinded by cash: gold and money around it, and its remaining turns above it in red. */
+  .rich-art { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+  .rich-art .gold { filter: drop-shadow(0 0 1px #6b3d00) drop-shadow(0 0 1px #6b3d00); }
+  .rich-turns { font-size: 44px; font-weight: 900; fill: #e3242b; stroke: #fff; stroke-width: 9px; paint-order: stroke; stroke-linejoin: round; text-anchor: middle; }
   /* A trick's animation, drawn above the board over the piece that uses it. */
   .trick-art { position: absolute; overflow: visible; pointer-events: none; z-index: 31; }
   .trick-bar {
@@ -483,8 +470,8 @@
 </head>
 <body>
 <!-- Raise the number when chess-pieces.js changes, so nobody is left with an old saved copy. Same for sounds.js. -->
-<script src="../chess-pieces.js?v=16"></script>
-<script src="../sounds.js?v=3"></script>
+<script src="../chess-pieces.js?v=17"></script>
+<script src="../sounds.js?v=4"></script>
 <script>window.Sounds = window.Sounds || { play() {}, setMuted() {}, isMuted: () => true };   // no sound file, no sound, but the game still works</script>
 
 <div class="page">
@@ -821,12 +808,70 @@
     if (whirlingKings.size) requestAnimationFrame(whirlKings);
   }
 
-  function drawFrozen(el, turns) {
-    const mark = document.createElement('span');
-    mark.className = 'frozen-mark';
-    mark.append(sprite('ice'), String(turns));
-    el.classList.add('frozen');
-    el.appendChild(mark);
+  // A piece hit by a red packet but too strong to die: gold rains on it, money
+  // circles it, and it dances with coins for eyes until its turns run out.
+  // `at` is its square, so a redrawn board carries on with the same dance.
+  const richPieces = new Map();
+  let lastDance = null;
+
+  function drawRich(el, turns, at) {
+    const art = (html) => {
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      svg.setAttribute('class', 'rich-art');
+      svg.setAttribute('aria-hidden', 'true');
+      svg.setAttribute('viewBox', '0 0 100 100');
+      svg.innerHTML = html;
+      return svg;
+    };
+    const gold = (count) => Array.from({ length: count }, (_, i) => `<use class="gold" href="#${i % 3 === 1 ? 'trick-ingot' : 'coin'}" x="-13" y="-13" width="26" height="26"/>`).join('');
+    const body = el.querySelector('.sprite');
+    const back = art(gold(5));
+    const face = art('<g fill="#2b2420"><circle cx="36" cy="53" r="14.5"/><circle cx="64" cy="53" r="14.5"/></g><use href="#coin" x="23" y="40" width="26" height="26"/><use href="#coin" x="51" y="40" width="26" height="26"/><path d="M39 69Q50 84 61 69Z" fill="#a3182b" stroke="#2b2420" stroke-width="3.5" stroke-linejoin="round"/>');
+    const front = art(gold(5) + `<text class="rich-turns" x="50">${turns}</text>`);
+    body.before(back);
+    body.after(face, front);
+    el.classList.add('rich');
+    const notes = Array.from({ length: 4 }, () => clothNote(back, 30, 17));
+    const old = richPieces.get(at);
+    if (old) notes.forEach((note, i) => note.takeOver(old.notes[i]));
+    const rich = { el, body, back, face, front, notes, gold: [back, front].flatMap((svg) => [...svg.querySelectorAll('.gold')]), number: front.querySelector('.rich-turns') };
+    danceRich(rich, performance.now(), 16);
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    richPieces.set(at, rich);
+    if (richPieces.size === 1 && !old) { lastDance = null; requestAnimationFrame(danceAll); }
+  }
+
+  function danceRich({ body, back, face, front, notes, gold, number }, now, ms) {
+    // Hops from side to side on the beat, squashing as it lands, with a twirl every fourth hop.
+    const BEAT = 380, beat = now / BEAT, hop = Math.sin(Math.PI * (beat % 1)), side = Math.floor(beat) % 2 ? 1 : -1;
+    const twirl = Math.floor(beat) % 4 === 3 ? Math.cos(2 * Math.PI * (beat % 1)) : 1, squash = 0.1 * (1 - hop) ** 3;
+    const move = `translate(${(side * 7 * hop).toFixed(1)}%, ${(-15 * hop).toFixed(1)}%) rotate(${(side * 13 * hop).toFixed(1)}deg) scale(${(twirl * (1 + squash)).toFixed(3)}, ${(1 - squash).toFixed(3)})`;
+    for (const part of [body, face]) { part.style.transformOrigin = '50% 90%'; part.style.transform = move; }
+    face.style.visibility = twirl < 0 ? 'hidden' : '';   // its back is turned
+    gold.forEach((el, i) => {
+      const fall = (now / 1100 + i * 0.37) % 1, lane = (i * 7 + 3 * Math.floor(now / 1100 + i * 0.37)) % 10;
+      el.setAttribute('transform', `translate(${(4 + lane * 10.2).toFixed(1)} ${(-50 + 145 * fall ** 1.4).toFixed(1)}) rotate(${((now / 4 + i * 70) % 360).toFixed(0)}) scale(${Math.max(0.2, Math.abs(Math.cos(now / 130 + i))).toFixed(2)} 1)`);
+      el.setAttribute('opacity', Math.min(1, fall * 6, (1 - fall) * 6).toFixed(2));
+    });
+    notes.forEach((note, i) => {
+      const a = now / 420 + i * Math.PI / 2, home = Math.sin(a) > 0 ? front : back;
+      const scale = 0.9 + 0.2 * Math.sin(a);
+      note.step(50 + 54 * Math.cos(a), 62 + 17 * Math.sin(a), () => a * 1 + Math.PI * 1.5, ms, { wind: 0.008, scale });
+      note.draw(scale);
+      if (note.el.parentNode !== home) home.insertBefore(note.el, home === front ? number : null);
+    });
+    number.setAttribute('y', (-6 - 4 * hop).toFixed(1));
+  }
+
+  // Runs while a blinded piece is on screen.
+  function danceAll(now) {
+    const ms = Math.min(50, lastDance === null ? 16 : now - lastDance);
+    lastDance = now;
+    for (const [at, rich] of richPieces) {
+      if (rich.el.isConnected) danceRich(rich, now, ms);
+      else richPieces.delete(at);
+    }
+    if (richPieces.size) requestAnimationFrame(danceAll);
   }
 
   // Chess sets. A set with `tricks` gives every kind of piece one special
@@ -844,7 +889,7 @@
         N: { icon: '🏮', sprite: 'trick-lantern', piece: 'Knight', name: 'Lantern flight', text: 'puffs up and floats to any empty square' },
         B: { icon: '🍺', sprite: 'trick-beer', piece: 'Bishop', name: 'All nighter', text: 'stays up all night and moves twice in one turn. It can take a piece each time, but never the king' },
         R: { icon: '💥', sprite: 'trick-firework', piece: 'Rook', name: 'Firework', text: 'shoots the first enemy in a straight line without moving. Every 2 pieces this rook takes itself fuel it up with a new firework. If it still has one by then, it is OVERFUELED and must fire at once, using up both: a hit enemy dies with a random enemy piece beside it, but a hit piece of your own explodes (9 squares for a rook or better, 4 for the rest) and takes everything there with it, except kings' },
-        Q: { icon: '🧧', sprite: 'trick-redpacket', piece: 'Queen', name: 'Red packet barrage', text: 'wakes up once 5 pieces have died in the game, yours or theirs, and charges again after every 5 more. Fires three red packets side by side in one direction. Each hits the first piece in its way. Your own pieces block it without getting hurt. Enemy pieces worth less than 5 die, rooks and queens can\'t move for two rounds (they still guard squares), and kings are unharmed' },
+        Q: { icon: '🧧', sprite: 'trick-redpacket', piece: 'Queen', name: 'Red packet barrage', text: 'wakes up once 5 pieces have died in the game, yours or theirs, and charges again after every 5 more. Fires three red packets side by side in one direction. Each hits the first piece in its way. Your own pieces block it without getting hurt. Enemy pieces worth less than 5 die, rooks and queens are blinded by cash and dance on the spot for 4 turns (they still guard squares), and kings are unharmed' },
         K: { icon: '💰', sprite: 'trick-ingot', piece: 'King', name: 'God of Fortune', text: 'brings one of your dead pawns back to life on an empty square next to the king (not on the first or last row)' },
       },
     },
@@ -1179,7 +1224,7 @@
   }
 
   const BARRAGE_WAKES_AT = 5;   // pieces that have to die, from either side, for each barrage
-  const FROZEN_ROUNDS = 2;
+  const FROZEN_ROUNDS = 4;
 
   // Pieces that have died so far. A pawn brought back by a king still counts.
   function deadCount(bd) {
@@ -1581,7 +1626,7 @@
           drawPiece(span, piece);
           span.setAttribute('role', 'img');
           span.classList.toggle('enlarged', !!isSelected && !overfueled);
-          if (piece.frozen) drawFrozen(span, piece.frozen);
+          if (piece.frozen) drawRich(span, piece.frozen, idx(r, c));
           if (tricksLeft && piece.type in tricksLeft[piece.color]) {   // a bot's pieces have none
             const ready = usesLeft(tricksLeft, piece) && isAwake(bd, piece);
             span.appendChild(sprite(CHESS_SETS[chessSet].tricks[piece.type].sprite, 'badge' + (ready ? '' : ' used')));
@@ -1629,7 +1674,7 @@
     const left = usesLeft(tricksLeft, piece);
     const title = `${t.icon} ${t.name}${t.uses && left ? ` (${left} left)` : ''}: `;
     const charge = type === 'Q' ? barrageCharge(board, piece) : 0;
-    if (frozen) trickTextEl.textContent = `🧊 A red packet hit this piece. It can't move for ${frozen === 1 ? 'this turn' : `${frozen} turns`}.`;
+    if (frozen) trickTextEl.textContent = `🤑 Blinded by cash! This piece is too busy dancing to move for ${frozen === 1 ? 'this turn' : `${frozen} turns`}.`;
     else if (type === 'R' && !left) trickTextEl.textContent = `${title}used. Fuel it up by taking ${piece.fuel ? '1 more piece' : `${FUEL_NEEDED} pieces`} with this rook`;
     else if (!left) trickTextEl.textContent = title + (t.uses ? 'all used up' : `this ${t.piece.toLowerCase()} has already used it`);
     else if (type === 'Q' && charge < BARRAGE_WAKES_AT) trickTextEl.textContent = `${title}${piece.firedAt ? `charging until ${BARRAGE_WAKES_AT} more` : `asleep until ${BARRAGE_WAKES_AT}`} pieces have died (${charge} so far)`;
@@ -2218,9 +2263,9 @@
       const el = boardEl.children[idx(packet.square.r, packet.square.c)].querySelector('.piece');
       if (diesToPacket(target, shooter)) el.style.visibility = 'hidden';
       else if (freezesFromPacket(target, shooter)) {
-        if (el.querySelector('.frozen-mark')) el.querySelector('.frozen-mark').remove();
-        Sounds.play('freeze');
-        drawFrozen(el, FROZEN_ROUNDS);
+        for (const art of el.querySelectorAll('.rich-art')) art.remove();   // it was still dancing from the last one
+        Sounds.play('rich');
+        drawRich(el, FROZEN_ROUNDS, idx(packet.square.r, packet.square.c));
       }
     };
 

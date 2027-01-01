@@ -200,7 +200,8 @@ window.Sounds = (() => {
       });
       k.tune(t + end - 0.6, [7, 5, 3, 0].map((i) => SCALE[i]), 0.08, 0.6, 0.08);
     },
-    freeze: (k, t) => { [2093, 2637, 3136, 3951].forEach((p, i) => k.tone(t + i * 0.035, 0.5, p, p * 0.98, 0.1)); k.noise(t, 0.2, 7000, 3000, 0.3, { q: 1.5 }); },
+// A rook or queen blinded by cash: gold pours down and it breaks into a happy little dance.
+    rich: (k, t) => { k.shower(t + 0.1, 1.5, 22, 0.12); k.tune(t + 0.35, [3, 5, 3, 5, 7, 5, 7].map((i) => SCALE[i]), 0.19, 0.45, 0.2); },
 
     // King: the hat drops and bounces, he throws his gold, and a pawn pops out of the pile.
     fortune: (k, t, { hat, thrown, flight, rise }) => {

@@ -129,9 +129,6 @@
     flame: `<path d="M50 4C56 24 84 36 80 66C78 86 64 96 50 96C36 96 22 86 20 66C18 48 34 42 36 26C44 32 48 20 50 4Z" fill="#ff7a1e"/>
       <path d="M50 38C54 50 68 56 66 73C65 86 58 92 50 92C42 92 35 86 34 73C33 60 46 54 50 38Z" fill="#ffe45c"/>`,
     moon: '<path d="M62 8A44 44 0 1 0 92 66A36 36 0 0 1 62 8Z" fill="#ffe9a8" stroke="#c98a10" stroke-width="5" stroke-linejoin="round"/>',
-    ice: `<path d="M50 6L90 26V72L50 94L10 72V26Z" fill="#9fdcfb" stroke="#1f6fb0" stroke-width="6" stroke-linejoin="round"/>
-      <path d="M50 6L90 26L50 47L10 26Z" fill="#e4f7ff" stroke="#1f6fb0" stroke-width="5" stroke-linejoin="round"/><path d="M50 47V92" stroke="#1f6fb0" stroke-width="5"/>
-      <path d="M22 44V62" stroke="#fff" stroke-width="6" stroke-linecap="round"/>`,
   };
 
   const symbols = Object.entries(drawings).map(([id, art]) => `<symbol id="${id}" viewBox="0 0 100 100">${art}</symbol>`);
