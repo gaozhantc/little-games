@@ -326,6 +326,7 @@
   .msg-box button:hover { opacity: 0.9; }
 
   /* ---------- New Year's chess set ---------- */
+  .set-icon { width: 1.6em; height: 1.6em; margin: -0.4em 0; vertical-align: middle; }
   /* A dance floor: every square slowly fades through its own colours, lighter
      ones on light squares and deeper ones on dark squares. Never flashes. */
   body.set-disco .board { --light-sq: #ffb3de; --dark-sq: #7a5cc9; --last-move: #ffd23f; --legal-dot: rgba(36, 12, 84, 0.55); border-color: #ff4fb0; box-shadow: 0 0 22px 3px rgba(214, 80, 220, 0.55); }
@@ -484,7 +485,7 @@
 </head>
 <body>
 <!-- Raise the number when chess-pieces.js changes, so nobody is left with an old saved copy. Same for sounds.js. -->
-<script src="../chess-pieces.js?v=18"></script>
+<script src="../chess-pieces.js?v=19"></script>
 <script src="../sounds.js?v=4"></script>
 <script>window.Sounds = window.Sounds || { play() {}, setMuted() {}, isMuted: () => true };   // no sound file, no sound, but the game still works</script>
 
@@ -555,7 +556,7 @@
       <span>Chess set:</span>
       <button type="button" data-set="classic" aria-pressed="true">Classic</button>
       <button type="button" data-set="newyear" aria-pressed="false">🎉 New Year's</button>
-      <button type="button" data-set="disco" aria-pressed="false">🕺 Disco</button>
+      <button type="button" data-set="disco" aria-pressed="false"><svg class="set-icon" aria-hidden="true"><use href="#icon-disco"></use></svg> Disco</button>
     </div>
     <button type="button" id="menuBackBtn" hidden>Cancel</button>
   </div>

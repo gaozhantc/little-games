@@ -154,6 +154,11 @@
     // Disco king: his cross and base. The page adds the big gold mirror ball, since it spins.
     'king-disco': `<path d="M47.5 2.5H52.5Q56 2.5 56 6V8H62.5Q66 8 66 11.5V14Q66 17.5 62.5 17.5H56V30H44V17.5H37.5Q34 17.5 34 14V11.5Q34 8 37.5 8H44V6Q44 2.5 47.5 2.5Z" ${body}/>${base}`,
 
+    // The disco set's icon: a lit mirror ball, with coloured beams shining off it.
+    'icon-disco': `${['#ff5fb8', '#ffc933', '#35d6e8', '#9a6bff', '#ff5fb8', '#ffc933', '#35d6e8', '#9a6bff'].map((color, i) => `<path d="M50 54L41 4H59Z" fill="${color}" transform="rotate(${i * 45 + 22.5} 50 54)"/>`).join('')}
+      <path d="M50 2V28" stroke="#4b4673" stroke-width="5" stroke-linecap="round"/><circle cx="50" cy="54" r="33" fill="#fff6c9"/>
+      <g style="--piece-line:#4b4673">${mirrorBall(50, 54, 28, { rows: 5, turn: 0.2 })}</g>${twinkle(39, 42, 13)}${twinkle(62, 63, 8)}`,
+
     // Party tricks, New Year's set. These keep their own colours.
     'trick-firecracker': `<path d="M61 30Q66 12 82 17" fill="none" stroke="#5b4636" stroke-width="6" stroke-linecap="round"/>
       <path d="M84 3L88 12L98 13L90 20L93 30L84 25L75 30L77 20L70 13L80 12Z" fill="#ffd23f" stroke="#e8871e" stroke-width="3" stroke-linejoin="round"/>
