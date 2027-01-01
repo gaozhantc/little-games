@@ -62,6 +62,21 @@ window.Sounds = (() => {
       noise(at, some(0.07, 0.12), some(2200, 3600), 700, 1.3 * size, { q: 0.6, rise: 0.001 });
       noise(at + 0.01, 0.28, 1800, 500, 0.22 * size, { q: 0.5, rise: 0.01 });   // echo off the walls
     };
+    // A real explosion: a crack, a roar that sinks into a rumble, and bits raining down. Also all noise, no note.
+    const blast = (at, size = 1) => {
+      noise(at, 0.05, 6000, 1800, 0.9 * size, { q: 0.4, rise: 0.001 });
+      noise(at, 0.45, 2600, 200, 2 * size, { filter: 'lowpass', q: 0.3, rise: 0.003 });
+      noise(at + 0.02, 1.1, 480, 70, 7 * size, { filter: 'lowpass', q: 0.3, rise: 0.02 });
+      crackle(at + 0.08, 0.5, 10, 0.18 * size);
+    };
+    // Gold coins crashing into each other: clashing pitches that don't fit together, and a tick as they touch.
+    const clash = (at, gain = 0.15) => {
+      const pitch = some(2300, 4300);
+      for (const [ratio, part, length] of [[1, 1, 0.3], [1.47, 0.8, 0.22], [2.09, 0.5, 0.14]]) tone(at, length * some(0.7, 1.2), pitch * ratio, pitch * ratio * 0.998, gain * part, { rise: 0.001 });
+      noise(at, 0.012, 9000, 7000, gain * 1.5, { q: 1, rise: 0.001 });
+    };
+    // Lots of them showering down: thickest at the start, then thinning out.
+    const shower = (at, length, count, gain) => { for (let i = 0; i < count; i++) clash(at + length * ((i + Math.random()) / count) ** 1.5, gain * some(0.5, 1)); };
     const crackle = (at, length, count, gain = 0.2) => {
       for (let i = 0; i < count; i++) noise(at + length * (i + Math.random()) / count, some(0.015, 0.05), some(2500, 6500), 2000, gain * some(0.4, 1), { q: 2 });
     };
@@ -85,7 +100,7 @@ window.Sounds = (() => {
     };
     const bubble = (at, gain = 0.12) => { const p = some(380, 900); tone(at, 0.07, p, p * 1.9, gain); };
     const bubbles = (at, length, count, gain) => { for (let i = 0; i < count; i++) bubble(at + length * (i + Math.random()) / count, gain); };
-    return { tone, noise, boom, bang, some, crackle, clink, coins, bell, tune, gong, whoosh, knock, bubbles };
+    return { tone, noise, boom, bang, blast, shower, some, crackle, clink, coins, bell, tune, gong, whoosh, knock, bubbles };
   }
 
   // Notes of the Chinese five-note scale, low to high.
@@ -175,8 +190,13 @@ window.Sounds = (() => {
       packets.forEach((p, i) => {
         k.bell(t + p.pop, SCALE[[0, 3, 5][i]], 0.6, 0.13);
         k.whoosh(t + p.fire, p.hit - p.fire + 0.06, 500, 2600, 0.45);
-        k.boom(t + p.hit, 0.85);
-        k.coins(t + p.hit + 0.06, 0.8, 10, 0.07);
+        k.blast(t + p.hit, i === packets.length - 1 ? 1.1 : 0.9);
+      });
+      // Gold showers down between the explosions, and the most after the last one.
+      const hits = packets.map((p) => p.hit).sort((a, b) => a - b);
+      hits.forEach((hit, i) => {
+        const isLast = i === hits.length - 1, room = isLast ? 1.1 : hits[i + 1] - hit;
+        k.shower(t + hit + 0.07, room, isLast ? 30 : Math.ceil(room * 36), 0.2);
       });
       k.tune(t + end - 0.6, [7, 5, 3, 0].map((i) => SCALE[i]), 0.08, 0.6, 0.08);
     },

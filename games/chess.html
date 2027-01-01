@@ -484,7 +484,7 @@
 <body>
 <!-- Raise the number when chess-pieces.js changes, so nobody is left with an old saved copy. Same for sounds.js. -->
 <script src="../chess-pieces.js?v=16"></script>
-<script src="../sounds.js?v=2"></script>
+<script src="../sounds.js?v=3"></script>
 <script>window.Sounds = window.Sounds || { play() {}, setMuted() {}, isMuted: () => true };   // no sound file, no sound, but the game still works</script>
 
 <div class="page">
@@ -2191,9 +2191,9 @@
     const svg = trickArt(from);
     const dr = to.r - from.r, dc = to.c - from.c, angle = Math.atan2(dr, dc) * 180 / Math.PI + 90;
     const middle = (q) => [(q.c - from.c) * 100 + 50, (q.r - from.r) * 100 + 50];
-    const FIRE = 1250, COINS = 16, NOTES = 5;
+    const FIRE = 1250, GAP = 330, COINS = 16, NOTES = 5;   // GAP leaves room to hear the coins between the explosions
     const packets = redPackets(board, from, to).map(({ start, end }, i) => {
-      const steps = Math.abs(end.r - start.r) + Math.abs(end.c - start.c), fire = FIRE + i * 110;
+      const steps = Math.abs(end.r - start.r) + Math.abs(end.c - start.c), fire = FIRE + i * GAP;
       return { start: middle(start), end: middle(end), square: end, pop: 480 + i * 130, fire, hit: fire + 170 + 38 * steps };
     });
     const END = Math.max(...packets.map((p) => p.hit)) + 1250;
