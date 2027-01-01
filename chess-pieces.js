@@ -141,10 +141,9 @@
     'piece-B-disco': lamp + mug.hat + base,
     'disco-flask': lamp + base,   // with its cap off
 
-    // Disco rook: a stack of speakers with a castle top.
+    // Disco rook: a big speaker with a castle top.
     'piece-R-disco': `<rect x="29" y="32" width="42" height="41" rx="3" fill="#4b34a8" stroke="var(--piece-line)" stroke-width="4.5"/>
-      <circle cx="50" cy="59" r="11.5" fill="#1b1533" stroke="#3fe0f5" stroke-width="3.5"/><circle cx="50" cy="59" r="4.5" fill="#dfe8ff"/>
-      <circle cx="39" cy="41" r="4" fill="#1b1533" stroke="#ff5fb8" stroke-width="2.5"/><circle cx="61" cy="41" r="4" fill="#1b1533" stroke="#ff5fb8" stroke-width="2.5"/>
+      <circle cx="50" cy="53" r="13.5" fill="#1b1533" stroke="#3fe0f5" stroke-width="3.5"/><circle cx="50" cy="53" r="8" fill="none" stroke="#3a2f63" stroke-width="2"/><circle cx="50" cy="53" r="4" fill="#4b34a8"/><path d="M34.5 37.5H34.6M65.4 37.5H65.5M34.5 67H34.6M65.4 67H65.5" stroke="#9a86e8" stroke-width="3" stroke-linecap="round"/>
       <path d="M25 8H38V17H44V8H56V17H62V8H75V27Q75 34 68 34H32Q25 34 25 27Z" ${body}/><path d="M34 26H42M46 26H54M58 26H66" stroke="#ff5fb8" stroke-width="4" stroke-linecap="round"/>${base}`,
 
     // Disco queen: a glitter crown with a microphone for its middle tip.
