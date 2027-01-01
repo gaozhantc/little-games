@@ -486,7 +486,7 @@
 </head>
 <body>
 <!-- Raise the number when chess-pieces.js changes, so nobody is left with an old saved copy. Same for sounds.js. -->
-<script src="../chess-pieces.js?v=22"></script>
+<script src="../chess-pieces.js?v=23"></script>
 <script src="../sounds.js?v=7"></script>
 <script>window.Sounds = window.Sounds || { play() {}, setMuted() {}, isMuted: () => true };   // no sound file, no sound, but the game still works</script>
 
@@ -918,7 +918,7 @@
       tricks: {   // what they do is in DISCO
         P: { icon: '🎛️', sprite: 'trick-crank', piece: 'Pawn', name: 'Crank it up', uses: 1, hint: 'click the pawn to turn it up', text: 'needs 3 or more of your pawns side by side, off their starting row. Uses this turn, but next turn you get 2 moves in a row, and 1 more for every extra pawn: 4 pawns give 3 moves, 5 give 4, and so on. Giving check ends your turn early. Works once per game' },
         N: { icon: '🌙', sprite: 'moon', piece: 'Knight', name: 'Moonwalk', hint: 'click the piece to take', text: 'takes a piece, then moonwalks back to where it started' },
-        B: { icon: '🦹', sprite: 'trick-chaos', piece: 'Bishop', name: 'Chaos Criminal', hint: 'click the lonely piece', text: 'only works right after a capture. Pick any enemy piece that is all alone, with no other piece in the 8 squares around it. Purple smoke fills the board, and when it clears, that piece is gone. Never works on a king' },
+        B: { icon: '🔪🩸', sprite: 'trick-chaos', piece: 'Bishop', name: 'Chaos Criminal', hint: 'click the lonely piece', text: 'only works right after a capture. Pick any enemy piece that is all alone, with no other piece in the 8 squares around it. Purple smoke fills the board, and when it clears, that piece is gone. Never works on a king' },
         R: { icon: '🔊', sprite: 'trick-bass', piece: 'Rook', name: 'Bass drop', hint: 'click the rook to drop it', text: 'pushes every piece touching it one square away, yours too, if there is room. Enemies pushed off the board are gone, but kings hold on' },
         Q: { icon: '🔦', sprite: 'trick-spotlight', piece: 'Queen', name: 'Spotlight', hint: 'click the queen to start the show', text: 'makes every enemy touching her dance on the spot for 2 turns, except the king (they still guard squares)' },
         K: { icon: '🔄', sprite: 'trick-swap', piece: 'King', name: 'Dance swap', hint: 'click the piece to swap with', text: 'swaps places with any of your pieces, even to get out of check' },
