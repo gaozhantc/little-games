@@ -809,7 +809,7 @@
   }
 
   // A piece hit by a red packet but too strong to die: gold rains on it, money
-  // circles it, and it dances with coins for eyes until its turns run out.
+  // circles it, and it dances until its turns run out.
   // `at` is its square, so a redrawn board carries on with the same dance.
   const richPieces = new Map();
   let lastDance = null;
@@ -826,28 +826,27 @@
     const gold = (count) => Array.from({ length: count }, (_, i) => `<use class="gold" href="#${i % 3 === 1 ? 'trick-ingot' : 'coin'}" x="-13" y="-13" width="26" height="26"/>`).join('');
     const body = el.querySelector('.sprite');
     const back = art(gold(5));
-    const face = art('<g fill="#2b2420"><circle cx="36" cy="53" r="14.5"/><circle cx="64" cy="53" r="14.5"/></g><use href="#coin" x="23" y="40" width="26" height="26"/><use href="#coin" x="51" y="40" width="26" height="26"/><path d="M39 69Q50 84 61 69Z" fill="#a3182b" stroke="#2b2420" stroke-width="3.5" stroke-linejoin="round"/>');
     const front = art(gold(5) + `<text class="rich-turns" x="50">${turns}</text>`);
     body.before(back);
-    body.after(face, front);
+    body.after(front);
     el.classList.add('rich');
     const notes = Array.from({ length: 4 }, () => clothNote(back, 30, 17));
     const old = richPieces.get(at);
     if (old) notes.forEach((note, i) => note.takeOver(old.notes[i]));
-    const rich = { el, body, back, face, front, notes, gold: [back, front].flatMap((svg) => [...svg.querySelectorAll('.gold')]), number: front.querySelector('.rich-turns') };
+    const rich = { el, body, back, front, notes, gold: [back, front].flatMap((svg) => [...svg.querySelectorAll('.gold')]), number: front.querySelector('.rich-turns') };
     danceRich(rich, performance.now(), 16);
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     richPieces.set(at, rich);
     if (richPieces.size === 1 && !old) { lastDance = null; requestAnimationFrame(danceAll); }
   }
 
-  function danceRich({ body, back, face, front, notes, gold, number }, now, ms) {
+  function danceRich({ body, back, front, notes, gold, number }, now, ms) {
     // Hops from side to side on the beat, squashing as it lands, with a twirl every fourth hop.
     const BEAT = 380, beat = now / BEAT, hop = Math.sin(Math.PI * (beat % 1)), side = Math.floor(beat) % 2 ? 1 : -1;
     const twirl = Math.floor(beat) % 4 === 3 ? Math.cos(2 * Math.PI * (beat % 1)) : 1, squash = 0.1 * (1 - hop) ** 3;
     const move = `translate(${(side * 7 * hop).toFixed(1)}%, ${(-15 * hop).toFixed(1)}%) rotate(${(side * 13 * hop).toFixed(1)}deg) scale(${(twirl * (1 + squash)).toFixed(3)}, ${(1 - squash).toFixed(3)})`;
-    for (const part of [body, face]) { part.style.transformOrigin = '50% 90%'; part.style.transform = move; }
-    face.style.visibility = twirl < 0 ? 'hidden' : '';   // its back is turned
+    body.style.transformOrigin = '50% 90%';
+    body.style.transform = move;
     gold.forEach((el, i) => {
       const fall = (now / 1100 + i * 0.37) % 1, lane = (i * 7 + 3 * Math.floor(now / 1100 + i * 0.37)) % 10;
       el.setAttribute('transform', `translate(${(4 + lane * 10.2).toFixed(1)} ${(-50 + 145 * fall ** 1.4).toFixed(1)}) rotate(${((now / 4 + i * 70) % 360).toFixed(0)}) scale(${Math.max(0.2, Math.abs(Math.cos(now / 130 + i))).toFixed(2)} 1)`);
