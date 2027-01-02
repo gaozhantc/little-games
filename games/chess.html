@@ -922,7 +922,7 @@
         N: { icon: '🌙', sprite: 'moon', piece: 'Knight', name: 'Moonwalk', hint: 'click the piece to take', text: 'takes a piece, then moonwalks back to where it started' },
         B: { icon: '🔪🩸', sprite: 'trick-chaos', piece: 'Bishop', name: 'Chaos Criminal', hint: 'click the lonely piece', text: 'only works right after a capture. Pick any enemy piece that is all alone, with no other piece in the 8 squares around it. Purple smoke fills the board, and when it clears, that piece is gone. Never works on a king' },
         R: { icon: '🔊', sprite: 'trick-bass', piece: 'Rook', name: 'Bass drop', hint: 'click the rook to drop it', text: 'pushes every piece up to 2 squares away from it one square further, yours too, if there is room. Enemies pushed off the board are gone, but kings hold on' },
-        Q: { icon: '⚡', sprite: 'trick-lightning', piece: 'Queen', name: 'Lightning dance', hint: 'click the queen to draw her blade', text: 'needs 2 or more pieces touching her, from either side. She slices every piece in the 8 squares around her, YOURS TOO, slots her bolt back in, and they all explode at once. Never works on a king' },
+        Q: { icon: '⚡', sprite: 'trick-lightning', piece: 'Queen', name: 'Lightning dance', hint: 'click the queen to draw her blade', text: 'needs 3 or more pieces touching her, and at least one has to be yours. Kings do not count. She slices every piece in the 8 squares around her, YOURS TOO, slots her bolt back in, and they all explode at once. Never works on a king' },
         K: { icon: '🔄', sprite: 'trick-swap', piece: 'King', name: 'Dance swap', hint: 'click the piece to swap with', text: 'swaps places with any of your pieces, even to get out of check' },
       },
     },
@@ -1319,11 +1319,13 @@
     return pushes;
   }
 
-  // Everyone the queen's lightning dance cuts down, from either side, if there are enough of them.
-  const DANCE_NEEDS = 2;
+  // Everyone the queen's lightning dance cuts down, from either side. It takes enough
+  // of them, and at least one of her own: that's the price.
+  const DANCE_NEEDS = 3;
   function dancePartners(bd, from) {
     const partners = around(from).filter((q) => { const p = pieceAt(bd, q); return !!p && p.type !== 'K'; });
-    return partners.length >= DANCE_NEEDS ? partners : [];
+    const { color } = pieceAt(bd, from);
+    return partners.length >= DANCE_NEEDS && partners.some((q) => pieceAt(bd, q).color === color) ? partners : [];
   }
 
   const DISCO = {
