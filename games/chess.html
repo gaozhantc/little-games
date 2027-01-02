@@ -330,7 +330,7 @@
   /* A dance floor: every square slowly fades through its own colours, lighter
      ones on light squares and deeper ones on dark squares. Never flashes. */
   body.set-disco .board { --light-sq: #ffb3de; --dark-sq: #7a5cc9; --last-move: #ffd23f; --legal-dot: rgba(36, 12, 84, 0.55); border-color: #ff4fb0; box-shadow: 0 0 22px 3px rgba(214, 80, 220, 0.55); }
-  body.set-disco .sq:not(.last-move):not(.win) { animation: lightFloor 14s linear infinite; }
+  body.set-disco .sq:not(.last-move):not(.win) { animation: lightFloor 14s steps(12) infinite; }
   body.set-disco .sq.dark:not(.last-move):not(.win) { animation-name: darkFloor; }
   @keyframes lightFloor {
     0%, 12%, 100% { background: #ffb3de; } 20%, 32% { background: #a6ecff; } 40%, 52% { background: #fff0a0; }
@@ -817,17 +817,20 @@
     draw(performance.now() * WHIRL);   // by the clock, so redrawing the board doesn't make it jump
     if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
       whirlingKings.add({ svg, draw });
-      if (whirlingKings.size === 1) requestAnimationFrame(whirlKings);
+      if (whirlingKings.size === 1) whirlSoon();
     }
     return svg;
   }
+
+  // They turn slowly, so a few steps a second look smooth and leave the computer alone.
+  const whirlSoon = () => setTimeout(() => requestAnimationFrame(whirlKings), chessSet === 'disco' ? 65 : 25);
 
   function whirlKings() {
     for (const king of whirlingKings) {
       if (king.svg.isConnected) king.draw(performance.now() * WHIRL);
       else whirlingKings.delete(king);
     }
-    if (whirlingKings.size) requestAnimationFrame(whirlKings);
+    if (whirlingKings.size) whirlSoon();
   }
 
   // A piece hit by a red packet but too strong to die: gold rains on it, money
