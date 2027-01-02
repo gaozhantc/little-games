@@ -268,11 +268,25 @@ window.Sounds = (() => {
       k.blast(t + drop, 0.5);
       k.kick(t + drop + 0.45, 0.6);
     },
-    spotlight: (k, t, { light, end }) => {
-      k.knock(t + 0.1, 0.5);   // the lamp clunks on
-      k.chord(t + 0.14, [349.23, 440, 523.25, 659.25], 0.5, 0.07);
-      k.tune(t + light, [0, 2, 4, 5, 7].map((i) => SCALE[i]), 0.07, 0.6, 0.15);
-      k.groove(t + light, Math.max(1, Math.round((end - light) / 0.24)), 0.24, [131, 262, 156, 262, 175, 349, 196, 233]);
+    lightning: (k, t, { drawn, hits, back, sheath, boom }) => {
+      k.noise(t + 0.15, drawn - 0.15, 2500, 7500, 0.3, { q: 4, rise: (drawn - 0.15) * 0.7 });   // the blade comes out
+      k.tone(t + drawn - 0.12, 0.5, 2960, 3100, 0.08);
+      k.crackle(t + drawn - 0.3, 0.3, 10, 0.25);
+      hits.forEach(({ hit }, i) => {
+        k.whoosh(t + hit - 0.09, 0.1, 700, 3200, 0.4);
+        k.noise(t + hit, 0.05, 8000, 3000, 0.7, { q: 0.7, rise: 0.001 });
+        k.tone(t + hit, 0.2, 2500 + 120 * i, 3300 + 120 * i, 0.07);
+        k.tone(t + hit, 0.09, 900, 120, 0.16, { wave: 'sawtooth' });   // zap
+        k.crackle(t + hit + 0.02, 0.14, 4, 0.2);
+      });
+      k.whoosh(t + back - 0.1, 0.25, 2600, 400, 0.35);
+      k.noise(t + sheath - 0.4, 0.38, 6500, 2600, 0.16, { q: 5, rise: 0.25 });   // slowly back in ...
+      k.noise(t + sheath, 0.03, 5000, 2500, 0.8, { q: 0.8, rise: 0.001 });   // ... click
+      k.tone(t + sheath, 0.3, 2093, 2080, 0.1);
+      k.blast(t + boom, 0.6);   // and then all of them at once
+      k.tone(t + boom, 1, 110, 28, 0.5);
+      k.noise(t + boom, 0.16, 9000, 1500, 0.5, { q: 0.5, rise: 0.001 });
+      k.crackle(t + boom + 0.15, 0.7, 14, 0.2);
     },
     swap: (k, t, { end }) => {
       k.whoosh(t, end, 300, 1900, 0.35);

@@ -60,6 +60,16 @@
   window.mirrorBall = mirrorBall;
   const twinkle = (x, y, r) => `<path d="M${x} ${y - r}Q${x} ${y} ${x + r} ${y}Q${x} ${y} ${x} ${y + r}Q${x} ${y} ${x - r} ${y}Q${x} ${y} ${x} ${y - r}Z" fill="#fff"/>`;
 
+  // The disco queen's crown, with an empty slot for her lightning bolt, and the bolt.
+  const rocker = {
+    crown: `<g stroke-linejoin="round"><path d="M14 30L32 48L31 20L45 42L50 24L55 42L69 20L68 48L86 30L74 72H26Z" fill="none" stroke="var(--piece-line)" stroke-width="9"/><path d="M14 30L32 48L31 20L45 42L50 24L55 42L69 20L68 48L86 30L74 72H26Z" fill="#1d1a38" stroke="#2fe3ff" stroke-width="3"/></g>
+      <path d="M54 37L39 53H48L45 65L61 49H52Z" fill="#0b0918"/>
+      <path d="M27 66H73L71 74H29Z" fill="#ffc933"/>
+      <circle cx="14" cy="28" r="6" fill="#ffc933" stroke="var(--piece-line)" stroke-width="4"/><circle cx="31" cy="17" r="6" fill="#ffc933" stroke="var(--piece-line)" stroke-width="4"/><circle cx="69" cy="17" r="6" fill="#ffc933" stroke="var(--piece-line)" stroke-width="4"/><circle cx="86" cy="28" r="6" fill="#ffc933" stroke="var(--piece-line)" stroke-width="4"/>
+      <circle cx="50" cy="13" r="9.5" fill="#cfd8f2" stroke="var(--piece-line)" stroke-width="4"/><path d="M44 9L54 19M49 5L58 14M56 8L46 18M51 5L42 14" stroke="#7d88b3" stroke-width="1.8"/><path d="M43 23H57" stroke="#ffc933" stroke-width="4.5" stroke-linecap="round"/>`,
+    bolt: '<path d="M54 37L39 53H48L45 65L61 49H52Z" fill="#ffe14a"/>',
+  };
+
   // The disco bishop's lava lamp.
   const lamp = `<path d="M39 36H61L68 60L62 74H38L32 60Z" fill="#6a35d9" stroke="var(--piece-line)" stroke-width="4.5" stroke-linejoin="round"/>
       <path d="M37 72C34 62 42 62 44 57C46 52 54 53 55 59C56 64 66 63 63 72Z" fill="#ff5fa8"/><ellipse cx="46" cy="47" rx="5" ry="6" fill="#ff8a3c"/><circle cx="56" cy="44" r="3.6" fill="#ff5fa8"/><circle cx="58" cy="54" r="2.6" fill="#ff8a3c"/>
@@ -148,11 +158,9 @@
 
     // Disco queen: a rock star's crown. Black steel with a neon edge and a lightning bolt, on a
     // gold band. It keeps a queen's five round tips, so beginners know her; the middle one is a microphone.
-    'piece-Q-disco': `<g stroke-linejoin="round"><path d="M14 30L32 48L31 20L45 42L50 24L55 42L69 20L68 48L86 30L74 72H26Z" fill="none" stroke="var(--piece-line)" stroke-width="9"/><path d="M14 30L32 48L31 20L45 42L50 24L55 42L69 20L68 48L86 30L74 72H26Z" fill="#1d1a38" stroke="#2fe3ff" stroke-width="3"/></g>
-      <path d="M54 37L39 53H48L45 65L61 49H52Z" fill="#ffe14a"/>
-      <path d="M27 66H73L71 74H29Z" fill="#ffc933"/>
-      <circle cx="14" cy="28" r="6" fill="#ffc933" stroke="var(--piece-line)" stroke-width="4"/><circle cx="31" cy="17" r="6" fill="#ffc933" stroke="var(--piece-line)" stroke-width="4"/><circle cx="69" cy="17" r="6" fill="#ffc933" stroke="var(--piece-line)" stroke-width="4"/><circle cx="86" cy="28" r="6" fill="#ffc933" stroke="var(--piece-line)" stroke-width="4"/>
-      <circle cx="50" cy="13" r="9.5" fill="#cfd8f2" stroke="var(--piece-line)" stroke-width="4"/><path d="M44 9L54 19M49 5L58 14M56 8L46 18M51 5L42 14" stroke="#7d88b3" stroke-width="1.8"/><path d="M43 23H57" stroke="#ffc933" stroke-width="4.5" stroke-linecap="round"/>${base}`,
+    'piece-Q-disco': rocker.crown + rocker.bolt + base,
+    'disco-crown': rocker.crown + base,   // while she has the bolt in her hand
+    'disco-bolt': rocker.bolt,
 
     // Disco king: his cross and base. The page adds the big gold mirror ball, since it spins,
     // then his DJ headphones and sunglasses on top, which stay still.
@@ -170,7 +178,7 @@
     'trick-crank': `<path d="M20 84A44 44 0 1 1 80 84" fill="none" stroke="#5c1152" stroke-width="18" stroke-linecap="round"/><path d="M20 84A44 44 0 1 1 80 84" fill="none" stroke="#ffe27a" stroke-width="9" stroke-linecap="round"/><circle cx="50" cy="54" r="27" fill="#ff4fb0" stroke="#5c1152" stroke-width="6"/><path d="M53 51L67 37" stroke="#fff" stroke-width="9" stroke-linecap="round"/>`,
     'trick-chaos': `<g transform="translate(52 48) rotate(45) scale(0.88) translate(-50 -50)" stroke="#1d2230" stroke-width="5" stroke-linejoin="round"><path d="M63 112Q34 92 35 24H63Z" fill="#eef4fb"/><path d="M63 112Q44 99 38 70Q43 62 48 71Q52 80 56 68Q59 61 63 66Z" fill="#f0142e" stroke-width="3"/><rect x="27" y="15" width="44" height="11" rx="5" fill="#ffc933"/><rect x="38" y="-13" width="23" height="29" rx="8" fill="#5b2a9c"/></g><path d="M40 76Q51 91 40 97Q29 91 40 76Z" fill="#e3142b" stroke="#1d2230" stroke-width="4"/>`,
     'trick-bass': `<circle cx="50" cy="50" r="44" fill="#4b34a8" stroke="#1b1533" stroke-width="6"/><circle cx="50" cy="50" r="28" fill="#1b1533" stroke="#3fe0f5" stroke-width="7"/><circle cx="50" cy="50" r="11" fill="#fff"/>`,
-    'trick-spotlight': `<path d="M50 20L96 92Q50 104 4 92Z" fill="#ffe96b" stroke="#a86d12" stroke-width="5" stroke-linejoin="round"/><rect x="32" y="4" width="36" height="26" rx="7" fill="#4b4673" stroke="#1b1533" stroke-width="5"/>`,
+    'trick-lightning': `<path d="M12 78Q4 34 46 10" fill="none" stroke="#0d4f63" stroke-width="15" stroke-linecap="round"/><path d="M12 78Q4 34 46 10" fill="none" stroke="#35d6e8" stroke-width="7" stroke-linecap="round"/><path d="M74 5L26 57H49L38 97L90 41H62Z" fill="#ffe14a" stroke="#1d1a38" stroke-width="6.5" stroke-linejoin="round"/>`,
     'trick-swap': `<g fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M14 44Q20 14 52 16Q72 18 80 34M84 12V36H60M86 56Q80 86 48 84Q28 82 20 66M16 88V64H40" stroke="#0d4f63" stroke-width="19"/><path d="M14 44Q20 14 52 16Q72 18 80 34M84 12V36H60M86 56Q80 86 48 84Q28 82 20 66M16 88V64H40" stroke="#35d6e8" stroke-width="10"/></g>`,
     'music-note': `<path d="M36 76V20L82 10V66" fill="none" stroke="#2b2420" stroke-width="20" stroke-linejoin="round"/><ellipse cx="25" cy="78" rx="21" ry="17" fill="#2b2420"/><ellipse cx="71" cy="68" rx="21" ry="17" fill="#2b2420"/>
       <path d="M36 76V20L82 10V66" fill="none" stroke="var(--note, #ff5fb8)" stroke-width="10" stroke-linejoin="round"/><ellipse cx="25" cy="78" rx="15" ry="11" fill="var(--note, #ff5fb8)"/><ellipse cx="71" cy="68" rx="15" ry="11" fill="var(--note, #ff5fb8)"/>`,

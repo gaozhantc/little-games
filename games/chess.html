@@ -329,7 +329,6 @@
   .set-icon { width: 1.6em; height: 1.6em; margin: -0.4em 0; vertical-align: middle; }
   /* A dance floor: every square slowly fades through its own colours, lighter
      ones on light squares and deeper ones on dark squares. Never flashes. */
-  body.set-disco .rich-art .gold { filter: none; }
   body.set-disco .board { --light-sq: #ffb3de; --dark-sq: #7a5cc9; --last-move: #ffd23f; --legal-dot: rgba(36, 12, 84, 0.55); border-color: #ff4fb0; box-shadow: 0 0 22px 3px rgba(214, 80, 220, 0.55); }
   body.set-disco .sq:not(.last-move):not(.win) { animation: lightFloor 14s linear infinite; }
   body.set-disco .sq.dark:not(.last-move):not(.win) { animation-name: darkFloor; }
@@ -486,8 +485,8 @@
 </head>
 <body>
 <!-- Raise the number when chess-pieces.js changes, so nobody is left with an old saved copy. Same for sounds.js. -->
-<script src="../chess-pieces.js?v=30"></script>
-<script src="../sounds.js?v=7"></script>
+<script src="../chess-pieces.js?v=31"></script>
+<script src="../sounds.js?v=8"></script>
 <script>window.Sounds = window.Sounds || { play() {}, setMuted() {}, isMuted: () => true };   // no sound file, no sound, but the game still works</script>
 
 <div class="page">
@@ -832,8 +831,7 @@
   }
 
   // A piece hit by a red packet but too strong to die: gold rains on it, money
-  // circles it, and it dances until its turns run out. In the disco set, a piece
-  // caught in the queen's spotlight, with music notes instead.
+  // circles it, and it dances until its turns run out.
   // `at` is its square, so a redrawn board carries on with the same dance.
   const richPieces = new Map();
   let lastDance = null;
@@ -849,24 +847,22 @@
     };
     const gold = (count) => Array.from({ length: count }, (_, i) => `<use class="gold" href="#${i % 3 === 1 ? 'trick-ingot' : 'coin'}" x="-13" y="-13" width="26" height="26"/>`).join('');
     const body = el.querySelector('.sprite');
-    const isDisco = chessSet === 'disco';
-    const music = (first) => [0, 1, 2].map((i) => `<use class="gold" href="#music-note" style="--note:${DISCO_COLORS[first + i]}" x="-12" y="-12" width="24" height="24"/>`).join('');
-    const back = art(isDisco ? '<path d="M38 -30H62L98 92H2Z" fill="#fff3a8" opacity="0.45"/><ellipse cx="50" cy="92" rx="48" ry="11" fill="#fff3a8" opacity="0.7"/>' + music(0) : gold(5));
-    const front = art((isDisco ? music(2) : gold(5)) + `<text class="rich-turns" x="50">${turns}</text>`);
+    const back = art(gold(5));
+    const front = art(gold(5) + `<text class="rich-turns" x="50">${turns}</text>`);
     body.before(back);
     body.after(front);
     el.classList.add('rich');
-    const notes = Array.from({ length: isDisco ? 0 : 4 }, () => clothNote(back, 30, 17));
+    const notes = Array.from({ length: 4 }, () => clothNote(back, 30, 17));
     const old = richPieces.get(at);
     if (old) notes.forEach((note, i) => note.takeOver(old.notes[i]));
-    const rich = { el, isDisco, body, back, front, notes, gold: [back, front].flatMap((svg) => [...svg.querySelectorAll('.gold')]), number: front.querySelector('.rich-turns') };
+    const rich = { el, body, back, front, notes, gold: [back, front].flatMap((svg) => [...svg.querySelectorAll('.gold')]), number: front.querySelector('.rich-turns') };
     danceRich(rich, performance.now(), 16);
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     richPieces.set(at, rich);
     if (richPieces.size === 1 && !old) { lastDance = null; requestAnimationFrame(danceAll); }
   }
 
-  function danceRich({ isDisco, body, back, front, notes, gold, number }, now, ms) {
+  function danceRich({ body, back, front, notes, gold, number }, now, ms) {
     // Hops from side to side on the beat, squashing as it lands, with a twirl every fourth hop.
     const BEAT = 380, beat = now / BEAT, hop = Math.sin(Math.PI * (beat % 1)), side = Math.floor(beat) % 2 ? 1 : -1;
     const twirl = Math.floor(beat) % 4 === 3 ? Math.cos(2 * Math.PI * (beat % 1)) : 1, squash = 0.1 * (1 - hop) ** 3;
@@ -874,12 +870,6 @@
     body.style.transformOrigin = '50% 90%';
     body.style.transform = move;
     gold.forEach((el, i) => {
-      if (isDisco) {   // music notes float up on both sides
-        const rise = (now / 1500 + i * 0.21) % 1;
-        el.setAttribute('transform', `translate(${(i % 2 ? 90 : 8) + 8 * Math.sin(rise * 7 + i)} ${(75 - 95 * rise).toFixed(1)}) rotate(${(16 * Math.sin(rise * 9)).toFixed(0)})`);
-        el.setAttribute('opacity', Math.min(1, rise * 6, (1 - rise) * 4).toFixed(2));
-        return;
-      }
       const fall = (now / 1100 + i * 0.37) % 1, lane = (i * 7 + 3 * Math.floor(now / 1100 + i * 0.37)) % 10;
       el.setAttribute('transform', `translate(${(4 + lane * 10.2).toFixed(1)} ${(-50 + 145 * fall ** 1.4).toFixed(1)}) rotate(${((now / 4 + i * 70) % 360).toFixed(0)}) scale(${Math.max(0.2, Math.abs(Math.cos(now / 130 + i))).toFixed(2)} 1)`);
       el.setAttribute('opacity', Math.min(1, fall * 6, (1 - fall) * 6).toFixed(2));
@@ -921,7 +911,7 @@
         N: { icon: '🌙', sprite: 'moon', piece: 'Knight', name: 'Moonwalk', hint: 'click the piece to take', text: 'takes a piece, then moonwalks back to where it started' },
         B: { icon: '🔪🩸', sprite: 'trick-chaos', piece: 'Bishop', name: 'Chaos Criminal', hint: 'click the lonely piece', text: 'only works right after a capture. Pick any enemy piece that is all alone, with no other piece in the 8 squares around it. Purple smoke fills the board, and when it clears, that piece is gone. Never works on a king' },
         R: { icon: '🔊', sprite: 'trick-bass', piece: 'Rook', name: 'Bass drop', hint: 'click the rook to drop it', text: 'pushes every piece touching it one square away, yours too, if there is room. Enemies pushed off the board are gone, but kings hold on' },
-        Q: { icon: '🔦', sprite: 'trick-spotlight', piece: 'Queen', name: 'Spotlight', hint: 'click the queen to start the show', text: 'makes every enemy touching her dance on the spot for 2 turns, except the king (they still guard squares)' },
+        Q: { icon: '⚡', sprite: 'trick-lightning', piece: 'Queen', name: 'Lightning dance', hint: 'click the queen to draw her blade', text: 'needs 2 or more pieces touching her, from either side. She slices every piece in the 8 squares around her, YOURS TOO, slots her bolt back in, and they all explode at once. Never works on a king' },
         K: { icon: '🔄', sprite: 'trick-swap', piece: 'King', name: 'Dance swap', hint: 'click the piece to swap with', text: 'swaps places with any of your pieces, even to get out of check' },
       },
     },
@@ -1312,8 +1302,12 @@
     return pushes;
   }
 
-  const SPOTLIGHT_ROUNDS = 2;
-  const spotlit = (bd, from) => around(from).filter((q) => isPrey(pieceAt(bd, q), pieceAt(bd, from).color));
+  // Everyone the queen's lightning dance cuts down, from either side, if there are enough of them.
+  const DANCE_NEEDS = 2;
+  function dancePartners(bd, from) {
+    const partners = around(from).filter((q) => { const p = pieceAt(bd, q); return !!p && p.type !== 'K'; });
+    return partners.length >= DANCE_NEEDS ? partners : [];
+  }
 
   const DISCO = {
     P: {
@@ -1342,12 +1336,12 @@
       show: (from) => dropBass(from),
     },
     Q: {
-      aims: (bd, from) => (spotlit(bd, from).length ? [from] : []),
-      play: (next, from, to, bd) => {
-        for (const q of spotlit(bd, from)) next[idx(q.r, q.c)] = { ...bd[idx(q.r, q.c)], frozen: Math.max(SPOTLIGHT_ROUNDS, bd[idx(q.r, q.c)].frozen || 0) };
-        return [];
-      },
-      show: (from) => shineSpotlight(from),
+      aims: (bd, from) => (dancePartners(bd, from).length ? [from] : []),
+      play: (next, from, to, bd) => dancePartners(bd, from).map((q) => {
+        next[idx(q.r, q.c)] = null;
+        return bd[idx(q.r, q.c)];
+      }),
+      show: (from) => danceLightning(from),
     },
     K: {
       aims: (bd, from) => bd.flatMap((p, i) => {
@@ -1816,7 +1810,7 @@
     const title = `${t.icon} ${t.name}${t.uses && left ? ` (${left} left)` : ''}: `;
     const isNewYear = chessSet === 'newyear';
     const charge = isNewYear && type === 'Q' ? barrageCharge(board, piece) : 0;
-    if (frozen) trickTextEl.textContent = `${isNewYear ? '🤑 Blinded by cash!' : '🕺 Caught in the spotlight!'} This piece is too busy dancing to move for ${frozen === 1 ? 'this turn' : `${frozen} turns`}.`;
+    if (frozen) trickTextEl.textContent = `🤑 Blinded by cash! This piece is too busy dancing to move for ${frozen === 1 ? 'this turn' : `${frozen} turns`}.`;
     else if (isNewYear && type === 'R' && !left) trickTextEl.textContent = `${title}used. Fuel it up by taking ${piece.fuel ? '1 more piece' : `${FUEL_NEEDED} pieces`} with this rook`;
     else if (!left) trickTextEl.textContent = title + (t.uses ? 'all used up' : `this ${t.piece.toLowerCase()} has already used it`);
     else if (isNewYear && type === 'Q' && charge < BARRAGE_WAKES_AT) trickTextEl.textContent = `${title}${piece.firedAt ? `charging until ${BARRAGE_WAKES_AT} more` : `asleep until ${BARRAGE_WAKES_AT}`} pieces have died (${charge} so far)`;
@@ -2810,40 +2804,126 @@
     boardEl.style.transform = '';
   }
 
-  // The lights go out, one lamp finds the queen, and then everyone around her.
-  async function shineSpotlight(from) {
-    const LIGHT = 760, END = 2300, targets = spotlit(board, from);
-    const top = -from.r * 100 - 60;
-    const beam = (x, y, color) => `<g class="beam" opacity="0"><path d="M${x * 0.5 + 25} ${top}L${x + 56} ${y + 82}H${x - 56}Z" fill="${color}" opacity="0.28"/><ellipse cx="${x}" cy="${y + 82}" rx="56" ry="17" fill="${color}" opacity="0.55"/></g>`;
-    const svg = trickArt(from);
-    svg.innerHTML = `<rect class="sky" x="${-from.c * 100}" y="${-from.r * 100}" width="800" height="800" fill="#150a2e" opacity="0"/>
-      ${targets.map((q, i) => beam((q.c - from.c) * 100 + 50, (q.r - from.r) * 100, DISCO_COLORS[i % DISCO_COLORS.length])).join('')}${beam(50, 0, '#fff6c9')}
-      <g class="queen"><use href="#piece-Q-disco" x="10" y="10" width="80" height="80"/></g>`;
-    const sky = svg.querySelector('.sky'), queen = svg.querySelector('.queen'), beams = [...svg.querySelectorAll('.beam')];
-    const own = beams.pop();
-    const drawNotes = musicNotes(svg, [[10, 20], [90, 20], [30, 0], [75, -5], [50, 10]], END - 300);
-    for (const q of targets) pieceElOn(q).style.zIndex = 32;   // in the light, above the dark
-    for (const q of targets) pieceElOn(q).style.visibility = 'hidden';
-    let areDancing = false;
-    Sounds.play('spotlight', { light: LIGHT, end: END });
+  // The queen pulls the bolt off her crown and dashes from piece to piece, slicing each one in
+  // half. Nothing else happens until she is back and the bolt is home. Then they all explode.
+  async function danceLightning(from) {
+    const around8 = dancePartners(board, from).sort((a, b) => Math.atan2(a.dr, a.dc) - Math.atan2(b.dr, b.dc)), count = around8.length;
+    // Criss-cross, not round in a circle: each dash goes to the other side of her square.
+    const victims = around8.map((_, i) => around8[i % 2 ? Math.ceil(count / 2) + (i - 1) / 2 : i / 2]);
+    const DRAWN = 650, STEP = 230, DASH = 90, HIT = DASH + 45, BACK = DRAWN + count * STEP, SHEATH = BACK + 720, BOOM = SHEATH + 420, END = BOOM + 950;
+    const hits = victims.map((_, i) => DRAWN + i * STEP + HIT);
+    const isCalm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const stops = [[50, 50], ...victims.map(({ dr, dc }) => [50 + 68 * dc, 50 + 68 * dr]), [50, 50]];
+    const cuts = victims.map((_, i) => (i % 2 ? 38 : -38));
+    // A jagged streak between two places, a different one every time.
+    const streak = ([x1, y1], [x2, y2]) => {
+      const far = Math.hypot(x2 - x1, y2 - y1), n = Math.max(3, Math.round(far / 22));
+      return 'M' + Array.from({ length: n + 1 }, (_, i) => {
+        const off = i && i < n ? (i % 2 ? 1 : -1) * (4 + Math.random() * 7) : 0;
+        return `${(x1 + (x2 - x1) * i / n - (y2 - y1) / far * off).toFixed(1)} ${(y1 + (y2 - y1) * i / n + (x2 - x1) / far * off).toFixed(1)}`;
+      }).join('L');
+    };
+    const half = (i, k, href) => `<g class="half"><g clip-path="url(#sliced${i}${k})"><use href="${href}" x="10" y="10" width="80" height="80"/></g></g>`;
+    const svg = trickArt(from), left = -from.c * 100, top = -from.r * 100;
+    svg.innerHTML = `<defs>${cuts.map((turn, i) => [-150, 50].map((y, k) => `<clipPath id="sliced${i}${k}"><rect x="-100" y="${y}" width="300" height="200" transform="rotate(${turn} 50 50)"/></clipPath>`).join('')).join('')}</defs>
+      <rect class="dark" x="${left}" y="${top}" width="800" height="800" fill="#0b0720" opacity="0"/>
+      ${stops.slice(1).map((stop, i) => { const d = streak(stops[i], stop); return `<g class="track" fill="none" stroke-linejoin="round" stroke-linecap="round" opacity="0"><path d="${d}" stroke="#2fe3ff" stroke-width="16" opacity="0.4"/><path d="${d}" stroke="#2fe3ff" stroke-width="8"/><path d="${d}" stroke="#fff" stroke-width="3.5"/></g>`; }).join('')}
+      ${victims.map((q, i) => {
+        const href = pieceElOn(q).querySelector('use').getAttribute('href'), color = board[idx(q.r, q.c)].color;
+        return `<g transform="translate(${q.dc * 100} ${q.dr * 100})"><g class="victim piece ${color === 'w' ? 'white-piece' : 'black-piece'}"><use class="whole" href="${href}" x="10" y="10" width="80" height="80"/><g class="halves" style="display:none">${half(i, 0, href)}${half(i, 1, href)}</g></g>
+          <path class="cut" d="M-28 50Q50 43 128 50Q50 57 -28 50Z" fill="#fff" stroke="#2fe3ff" stroke-width="3" opacity="0"/></g>`;
+      }).join('')}
+      ${[0, 1, 2].map(() => '<use class="ghost" href="#disco-crown" width="100" height="100" opacity="0"/>').join('')}
+      <g class="queen"><use href="#disco-crown" width="100" height="100"/></g>
+      <path class="arc" fill="#9ff3ff" opacity="0"/>
+      <g class="blade"><path d="M54 37L39 53H48L45 65L61 49H52Z" fill="none" stroke="#2fe3ff" stroke-width="4" stroke-linejoin="round" class="glow"/><use href="#disco-bolt" width="100" height="100"/></g>
+      <path class="glint" d="M0 -40L5 -5L40 0L5 5L0 40L-5 5L-40 0L-5 -5Z" fill="#fff" transform="scale(0)"/>
+      ${victims.map((q) => `<circle class="ring" cx="${50 + q.dc * 100}" cy="${50 + q.dr * 100}" r="0" fill="none" stroke="#2fe3ff" opacity="0"/>`).join('')}
+      <rect class="flash" x="${left}" y="${top}" width="800" height="800" fill="#eafdff" opacity="0"/>`;
+    const all = (name) => [...svg.querySelectorAll('.' + name)], one = (name) => svg.querySelector('.' + name);
+    const [tracks, wholes, halves, pieces, slashes, ghosts, rings] = ['track', 'whole', 'halves', 'half', 'cut', 'ghost', 'ring'].map(all);
+    const [dark, queen, blade, glow, glint, arc, flash] = ['dark', 'queen', 'blade', 'glow', 'glint', 'arc', 'flash'].map(one);
+    for (const q of victims) pieceElOn(q).style.visibility = 'hidden';
+    const SIZE = 0.8;   // of a square, like every piece
+    // Where she is, and which way she's leaning.
+    const where = (ms) => {
+      const leg = Math.floor((ms - DRAWN) / STEP);
+      if (leg < 0 || leg > count) return { x: 50, y: 50, lean: 0, go: 1 };
+      const go = between(ms, DRAWN + leg * STEP, DRAWN + leg * STEP + DASH), [x1, y1] = stops[leg], [x2, y2] = stops[leg + 1];
+      return { x: x1 + (x2 - x1) * go, y: y1 + (y2 - y1) * go, lean: Math.max(-1, Math.min(1, (x2 - x1) / 90)) * 24 * (1 - go), go };
+    };
+    let isOver = false;
+    Sounds.play('lightning', { drawn: DRAWN, hits: hits.map((hit) => ({ hit })), back: BACK + DASH, sheath: SHEATH, boom: BOOM });
     await playFrames(END, (ms) => {
-      const over = between(ms, END - 350, END);
-      sky.setAttribute('opacity', 0.7 * between(ms, 0, 250) * (1 - over));
-      own.setAttribute('opacity', between(ms, 100, 180) * (1 - over));
-      beams.forEach((el, i) => el.setAttribute('opacity', between(ms, LIGHT + i * 60, LIGHT + i * 60 + 100) * (1 - over)));
-      const beat = ms / 240, hop = Math.abs(Math.sin(Math.PI * beat)) * (1 - over), spin = between(ms, 350, LIGHT);
-      queen.setAttribute('transform', `translate(50 ${90 - 14 * hop}) rotate(${(8 * Math.sin(Math.PI * beat) * (1 - over)).toFixed(1)}) scale(${((spin > 0 && spin < 1 ? Math.cos(4 * Math.PI * spin) : 1) * (1 + 0.2 * (1 - over))).toFixed(3)} ${(1 + 0.2 * (1 - over)).toFixed(3)}) translate(-50 -90)`);
-      if (ms >= LIGHT && !areDancing) {
-        areDancing = true;
-        for (const q of targets) {
-          const el = pieceElOn(q);
-          for (const art of el.querySelectorAll('.rich-art')) art.remove();
-          drawRich(el, Math.max(SPOTLIGHT_ROUNDS, board[idx(q.r, q.c)].frozen || 0), idx(q.r, q.c));
-        }
+      const since = ms - BOOM, isBoom = since >= 0, out = between(ms, 120, DRAWN - 150), home = between(ms, BACK + 200, SHEATH);
+      dark.setAttribute('opacity', (0.68 * between(ms, 0, 350) * (1 - between(ms, BOOM, BOOM + 250))).toFixed(2));
+
+      const { x, y, lean, go } = where(ms), leg = Math.floor((ms - DRAWN) / STEP), isDancing = leg >= 0 && leg < count;
+      const pop = 1 + 0.18 * out * (1 - home), crouch = ms < DRAWN ? 0.1 * between(ms, DRAWN - 140, DRAWN - 20) : 0;
+      queen.setAttribute('transform', `translate(${x.toFixed(1)} ${(y + 45 * SIZE).toFixed(1)}) rotate(${lean.toFixed(1)}) scale(${(SIZE * pop * (1 + crouch)).toFixed(3)} ${(SIZE * pop * (1 - crouch)).toFixed(3)}) translate(-50 -95)`);
+      ghosts.forEach((ghost, i) => {
+        const then = where(ms - 22 * (i + 1)), isMoving = ms > DRAWN && Math.hypot(then.x - x, then.y - y) > 4;
+        ghost.setAttribute('opacity', isMoving ? 0.4 - 0.1 * i : 0);
+        ghost.setAttribute('transform', `translate(${then.x.toFixed(1)} ${then.y.toFixed(1)}) rotate(${then.lean.toFixed(1)}) scale(${SIZE * pop}) translate(-50 -50)`);
+      });
+
+      // The bolt: off her crown and into her hand, one swing for each piece, then slowly home.
+      const held = out * (1 - home), ready = ms < DRAWN ? -35 * out : -35;
+      let swing = ready * (1 - home);
+      if (isDancing) {
+        const way = leg % 2 ? -1 : 1, aim = Math.atan2(victims[leg].dc, -victims[leg].dr) * 180 / Math.PI;
+        const slash = between(ms, DRAWN + leg * STEP + DASH - 25, DRAWN + leg * STEP + HIT + 35);
+        swing = aim - 18 + way * (-105 + 210 * slash);
+        const sweep = Math.sin(Math.PI * Math.min(1, slash)), edge = (deg, r) => `${(x + r * Math.sin(deg * Math.PI / 180)).toFixed(1)} ${(y - r * Math.cos(deg * Math.PI / 180)).toFixed(1)}`;
+        const [a, b] = [aim - way * 105, aim + way * (-105 + 210 * slash)], turn = way > 0 ? 1 : 0, big = Math.abs(b - a) > 180 ? 1 : 0;
+        arc.setAttribute('d', `M${edge(a, 74)}A74 74 0 ${big} ${turn} ${edge(b, 74)}L${edge(b, 46)}A60 60 0 ${big} ${1 - turn} ${edge(a, 74)}Z`);
+        arc.setAttribute('opacity', (0.75 * sweep).toFixed(2));
+      } else arc.setAttribute('opacity', 0);
+      const long = SIZE * pop * (1 + 1.5 * held);
+      // Its lower tip is the handle. In the crown that's at (45, 65) of the drawing.
+      const slot = [x + (45 - 50) * SIZE * pop, y + 45 * SIZE + (65 - 95) * SIZE * pop], hand = isDancing || ms >= BACK && ms < BACK + 200 ? [x, y] : [x + 34, y + 4];
+      const near = held * (isDancing ? 1 : out);
+      blade.setAttribute('transform', `translate(${(slot[0] + (hand[0] - slot[0]) * near).toFixed(1)} ${(slot[1] + (hand[1] - slot[1]) * near).toFixed(1)}) rotate(${swing.toFixed(1)}) scale(${(long * (1 - 0.35 * held)).toFixed(3)} ${(long * (1 + 0.3 * held)).toFixed(3)}) translate(-45 -65)`);
+      glow.setAttribute('opacity', (held * (0.7 + 0.3 * Math.sin(ms / 23))).toFixed(2));
+      const [shine, gx, gy] = ms < DRAWN + 60 ? [ms - DRAWN + 260, 50, 2] : [ms - SHEATH, 50, 50];
+      glint.setAttribute('transform', `translate(${gx} ${gy}) rotate(${(shine / 5).toFixed(0)}) scale(${shine > 0 && shine < 300 ? (0.9 * Math.sin(Math.PI * shine / 300)).toFixed(2) : 0})`);
+
+      // Her tracks stay behind her, flickering, until the end.
+      tracks.forEach((track, i) => track.setAttribute('opacity', ms < DRAWN + i * STEP + 20 ? 0 : ((0.72 + 0.28 * Math.sin(ms / 31 + i * 2)) * (1 - 0.35 * between(ms, BACK, SHEATH)) * (1 - between(ms, BOOM, BOOM + 180))).toFixed(2)));
+
+      victims.forEach((q, i) => {
+        const cutFor = ms - hits[i];
+        if (cutFor >= 0 && wholes[i].style.display !== 'none') { wholes[i].style.display = 'none'; halves[i].style.display = ''; }
+        slashes[i].setAttribute('opacity', cutFor > 0 && cutFor < 260 ? (1 - cutFor / 260).toFixed(2) : 0);
+        slashes[i].setAttribute('transform', `rotate(${cuts[i]} 50 50)`);
+        if (cutFor < 0) return;
+        // The top slips a little along the cut, and both halves tremble once the bolt is home.
+        const slip = 13 * between(cutFor, 0, 420), rad = cuts[i] * Math.PI / 180, along = cuts[i] > 0 ? 1 : -1;
+        const tremble = ms > SHEATH && !isBoom ? 2.2 * Math.sin(ms / 9 + i) : 0, fly = isBoom ? 1 - (1 - Math.min(1, since / 620)) ** 2 : 0;
+        [0, 1].forEach((k) => {
+          const way = k ? 1 : -1, gone = 130 * fly, shift = k ? 0 : slip;
+          const dx = along * shift * Math.cos(rad) + tremble - way * Math.sin(rad) * gone + q.dc * 50 * fly, dy = along * shift * Math.sin(rad) + way * Math.cos(rad) * gone * 0.8 + q.dr * 50 * fly + way * 1.5;
+          pieces[i * 2 + k].setAttribute('transform', `translate(${dx.toFixed(1)} ${dy.toFixed(1)}) rotate(${(way * 260 * fly).toFixed(0)} 50 50) scale(1)`);
+          pieces[i * 2 + k].setAttribute('opacity', (1 - between(since, 250, 620)).toFixed(2));
+        });
+        const t = Math.max(0, Math.min(1, since / 480));
+        rings[i].setAttribute('r', (20 + 95 * (1 - (1 - t) ** 2)).toFixed(1));
+        rings[i].setAttribute('stroke-width', (16 * (1 - t)).toFixed(1));
+        rings[i].setAttribute('opacity', isBoom ? (1 - t).toFixed(2) : 0);
+      });
+
+      if (isBoom && !isOver) {
+        isOver = true;
+        for (const q of victims) playCaptureBurst(q, 'Q');
       }
-      if (ms >= 200) for (const q of targets) pieceElOn(q).style.visibility = '';
-      drawNotes(ms);
+      if (isCalm) return;
+      flash.setAttribute('opacity', isBoom ? (0.75 * Math.max(0, 1 - since / 220)).toFixed(2) : 0);
+      // The explosion shakes the whole page, not just the board.
+      const shake = isBoom ? (11 + count) * Math.exp(-since / 190) : 0;
+      document.documentElement.style.overflowX = shake > 0.3 ? 'clip' : '';
+      document.body.style.transform = shake > 0.3 ? `translate(${(shake * Math.sin(since / 13)).toFixed(1)}px, ${(shake * 0.8 * Math.cos(since / 17)).toFixed(1)}px) rotate(${(shake * 0.05 * Math.sin(since / 19)).toFixed(2)}deg)` : '';
     });
+    document.body.style.transform = document.documentElement.style.overflowX = '';
   }
 
   // Both dance round the middle, half a turn, and end up in each other's place.
