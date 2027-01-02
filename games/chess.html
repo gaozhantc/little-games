@@ -486,7 +486,7 @@
 </head>
 <body>
 <!-- Raise the number when chess-pieces.js changes, so nobody is left with an old saved copy. Same for sounds.js. -->
-<script src="../chess-pieces.js?v=28"></script>
+<script src="../chess-pieces.js?v=29"></script>
 <script src="../sounds.js?v=7"></script>
 <script>window.Sounds = window.Sounds || { play() {}, setMuted() {}, isMuted: () => true };   // no sound file, no sound, but the game still works</script>
 
@@ -803,8 +803,9 @@
 
   // The disco king: a gold mirror ball that keeps spinning, under his cross.
   function mirrorKing(parent) {
-    parent.innerHTML = '<use href="#king-disco" width="100" height="100"/><g></g>';
-    return (turn) => { parent.lastChild.innerHTML = mirrorBall(50, 50, 27, { mirrors: 'gold', turn: turn * 0.5 }); };
+    parent.innerHTML = '<use href="#king-disco" width="100" height="100"/><g></g><use href="#king-disco-gear" width="100" height="100"/>';
+    const ball = parent.querySelector('g');
+    return (turn) => { ball.innerHTML = mirrorBall(50, 50, 27, { mirrors: 'gold', turn: turn * 0.5 }); };
   }
 
   function kingSprite(look) {
