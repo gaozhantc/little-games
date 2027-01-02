@@ -329,9 +329,10 @@
   .set-icon { width: 1.6em; height: 1.6em; margin: -0.4em 0; vertical-align: middle; }
   /* A dance floor: every square slowly fades through its own colours, lighter
      ones on light squares and deeper ones on dark squares. Never flashes. */
-  body.set-disco .board { --light-sq: #ffb3de; --dark-sq: #7a5cc9; --last-move: #ffd23f; --legal-dot: rgba(36, 12, 84, 0.55); border-color: #ff4fb0; box-shadow: 0 0 22px 3px rgba(214, 80, 220, 0.55); }
-  body.set-disco .sq:not(.last-move):not(.win) { animation: lightFloor 14s steps(12) infinite; }
-  body.set-disco .sq.dark:not(.last-move):not(.win) { animation-name: darkFloor; }
+  .sq.on-disco { --light-sq: #ffb3de; --dark-sq: #7a5cc9; --last-move: #ffd23f; --legal-dot: rgba(36, 12, 84, 0.55); }
+  body.set-disco .board { border-color: #ff4fb0; box-shadow: 0 0 22px 3px rgba(214, 80, 220, 0.55); }
+  body .sq.on-disco:not(.last-move):not(.win) { animation: lightFloor 14s steps(12) infinite; }
+  body .sq.on-disco.dark:not(.last-move):not(.win) { animation-name: darkFloor; }
   @keyframes lightFloor {
     0%, 12%, 100% { background: #ffb3de; } 20%, 32% { background: #a6ecff; } 40%, 52% { background: #fff0a0; }
     60%, 72% { background: #c3f7ae; } 80%, 92% { background: #ddc6ff; }
@@ -340,8 +341,9 @@
     0%, 12%, 100% { background: #7a5cc9; } 20%, 32% { background: #b8509f; } 40%, 52% { background: #4b74d1; }
     60%, 72% { background: #9a4fc4; } 80%, 92% { background: #2f8ba8; }
   }
-  @media (prefers-reduced-motion: reduce) { body.set-disco .sq { animation-play-state: paused !important; } }
-  body.set-newyear .board { --light-sq: #f3e3b3; --dark-sq: #6f86c9; --legal-dot: rgba(176, 63, 214, 0.55); border-color: #d4a72c; }
+  @media (prefers-reduced-motion: reduce) { .sq.on-disco { animation-play-state: paused !important; } }
+  .sq.on-newyear { --light-sq: #f3e3b3; --dark-sq: #6f86c9; --legal-dot: rgba(176, 63, 214, 0.55); }
+  body.set-newyear .board { border-color: #d4a72c; }
   .badge {
     position: absolute;
     right: calc(var(--sq) * -0.08);
@@ -409,8 +411,10 @@
   .trick-list b { color: var(--ink); }
   .trick-bar[hidden], .trick-bar button[hidden], .trick-list[hidden] { display: none; }
 
-  .menu-sets { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; font-size: 14px; color: var(--ink-soft); }
-  .menu-sets[hidden] { display: none; }
+  .menu-sets { display: flex; flex-direction: column; gap: 22px; }
+  .set-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; font-size: 14px; color: var(--ink-soft); }
+  .set-row span { flex-basis: 100%; font-weight: 600; }
+  .menu-sets[hidden], .set-row[hidden] { display: none; }
   .menu-sets button {
     background: none;
     color: var(--ink);
@@ -475,11 +479,15 @@
     .btn-row button { padding-left: 14px !important; padding-right: 14px !important; }
     .menu-box { padding: 28px 20px 24px; gap: 22px; min-height: 0; }
     .menu-box h2 { font-size: 21px; }
+    .set-row { gap: 6px; }
+    .set-row button { padding: 8px 9px; font-size: 13.5px; }
   }
   /* A phone held sideways: fit the board and its letters to the height. */
   @media (orientation: landscape) and (max-height: 500px) {
     :root { --sq: calc((100vh - 36px) / 8); }
-    .menu-box { min-height: 0; padding: 18px 24px; gap: 14px; }
+    .menu-box { min-height: 0; max-height: 100%; overflow-y: auto; justify-content: safe center; padding: 14px 24px; gap: 12px; }
+    .menu-sets { gap: 12px; }
+    .menu-choices button { padding-top: 14px; padding-bottom: 14px; }
   }
 </style>
 </head>
@@ -546,17 +554,18 @@
       <button type="button" id="pvpBtn">Player versus Player</button>
       <button type="button" id="pvbBtn">Player versus Bot</button>
     </div>
+    <div class="menu-sets" id="menuSets" hidden>
+      <div class="set-row" data-color="w"><span></span></div>
+      <div class="set-row" data-color="b"><span>⚫ Black's chess set</span></div>
+    </div>
+    <div class="menu-choices" id="menuStart" hidden>
+      <button type="button" id="startBtn">Start game</button>
+    </div>
     <div class="menu-choices" id="menuLevel" hidden>
       <button type="button" data-level="easy">Easy</button>
       <button type="button" data-level="medium">Medium</button>
       <button type="button" data-level="hard">Hard</button>
       <button type="button" data-level="stockfish">Stockfish</button>
-    </div>
-    <div class="menu-sets" id="menuSets">
-      <span>Chess set:</span>
-      <button type="button" data-set="classic" aria-pressed="true">Classic</button>
-      <button type="button" data-set="newyear" aria-pressed="false">🎉 New Year's</button>
-      <button type="button" data-set="disco" aria-pressed="false"><svg class="set-icon" aria-hidden="true"><use href="#icon-disco"></use></svg> Disco</button>
     </div>
     <button type="button" id="menuBackBtn" hidden>Cancel</button>
   </div>
@@ -617,9 +626,7 @@
   function drawPiece(el, { color, type }) {
     el.classList.add('piece', color === 'w' ? 'white-piece' : 'black-piece');
     el.setAttribute('aria-label', (color === 'w' ? 'white ' : 'black ') + PIECE_NAME[type]);
-    // The set's special look is only for people, so a bot always plays with the usual pieces.
-    const { pieces } = CHESS_SETS[chessSet];
-    const special = pieces && !(mode === 'bot' && color === BOT) && pieces[type];
+    const { pieces } = setOf(color), special = pieces && pieces[type];
     el.appendChild(special === 'queen-crown' ? queenSprite() : special === 'king-ingot' || special === 'king-disco' ? kingSprite(special) : sprite(special || 'piece-' + type));
   }
 
@@ -823,7 +830,7 @@
   }
 
   // They turn slowly, so a few steps a second look smooth and leave the computer alone.
-  const whirlSoon = () => setTimeout(() => requestAnimationFrame(whirlKings), chessSet === 'disco' ? 65 : 25);
+  const whirlSoon = () => setTimeout(() => requestAnimationFrame(whirlKings), Object.values(chessSets).includes('newyear') ? 25 : 65);
 
   function whirlKings() {
     for (const king of whirlingKings) {
@@ -898,15 +905,16 @@
     if (richPieces.size) requestAnimationFrame(danceAll);
   }
 
-  // Chess sets. A set with `tricks` gives every kind of piece one special
+  // Chess sets. Each player has their own. A set with `tricks` gives every kind of piece one special
   // move, which every piece can use once per game in place of a normal move
   // (pawns share `uses` between them; rooks and queens can earn theirs again).
-  // Bots only play normal chess: they get no tricks and don't expect yours.
+  // Bots always have the classic set: they get no tricks and don't expect yours.
   // What each trick does is in trickMoves() and simulateMove().
   const CHESS_SETS = {
-    classic: { name: 'Classic', tricks: null },
+    classic: { name: 'Classic', label: 'Classic', tricks: null },
     disco: {
       name: 'Disco',
+      label: '<svg class="set-icon" aria-hidden="true"><use href="#icon-disco"></use></svg> Disco',
       pieces: { P: 'piece-P-disco', N: 'piece-N-disco', B: 'piece-B-disco', R: 'piece-R-disco', Q: 'piece-Q-disco', K: 'king-disco' },
       rules: 'Every piece can use its trick once per game, instead of a normal move. Pawns share one. A promoted pawn gets the trick of its new piece. Tricks never take a king.',
       tricks: {   // what they do is in DISCO
@@ -920,6 +928,7 @@
     },
     newyear: {
       name: "New Year's",
+      label: "🎉 New Year's",
       rules: 'Every piece can use its trick once per game, instead of a normal move, but rooks and queens can earn it again. Pawns share 4 firecrackers, plus one more for a pawn brought back to life. A promoted pawn gets the trick of its new piece. Tricks never take a king.',
       pieces: { P: 'piece-P-coin', N: 'piece-N-lantern', B: 'piece-B-beer', R: 'piece-R-firework', Q: 'queen-crown', K: 'king-ingot' },   // drawings that replace the usual ones, except for a bot
       tricks: {
@@ -1056,8 +1065,9 @@
   let undoStack = [];           // one snapshot() per move played, newest last
   let mode = null;              // 'pvp' or 'bot'; null until chosen in the opening box
   let botLevel = null;          // 'easy' | 'medium' | 'hard' | 'stockfish'
-  let chessSet = 'classic';     // key into CHESS_SETS
-  let tricksLeft = null;        // {w: {P: 4, N: 1, ...}, b: {...}}, or null for a set without tricks; see usesLeft()
+  let chessSets = { w: 'classic', b: 'classic' };   // keys into CHESS_SETS
+  const setOf = (color) => CHESS_SETS[chessSets[color]];
+  let tricksLeft = null;        // {w: {P: 4, N: 1, ...}, b: {...}}, {} for a side without tricks, or null if neither has any; see usesLeft()
   let overfueled = null;        // {r, c} of a rook that must fire before the turn passes
   let firstStop = null;         // {r, c} of an All nighter's first move, while choosing the second
   let movesLeft = 1;            // moves the side to play has this turn, more than 1 after cranking it up
@@ -1194,9 +1204,8 @@
   }
 
   function newTricks() {
-    const { tricks } = CHESS_SETS[chessSet];
-    const all = () => Object.fromEntries(Object.keys(tricks).map((type) => [type, tricks[type].uses || 1]));
-    return tricks ? { w: all(), b: mode === 'bot' ? {} : all() } : null;
+    const all = ({ tricks }) => Object.fromEntries(Object.keys(tricks || {}).map((type) => [type, tricks[type].uses || 1]));
+    return setOf('w').tricks || setOf('b').tricks ? { w: all(setOf('w')), b: all(setOf('b')) } : null;
   }
 
   // Tricks open to the piece at (r,c), as moves marked with `trick`. A trick
@@ -1205,7 +1214,7 @@
     const piece = bd[idx(r, c)];
     if (!tricks || !piece || piece.frozen || !usesLeft(tricks, piece)) return [];
     const { color, type } = piece;
-    if (chessSet === 'disco') return DISCO[type].aims(bd, { r, c }).map((to) => ({ ...to, trick: 'disco' }));
+    if (chessSets[color] === 'disco') return DISCO[type].aims(bd, { r, c }).map((to) => ({ ...to, trick: 'disco' }));
     const moves = [];
     const add = (rr, cc) => moves.push({ r: rr, c: cc, trick: type });
     if (type === 'P') {
@@ -1364,9 +1373,9 @@
   const BARRAGE_WAKES_AT = 5;   // pieces that have to die, from either side, for each barrage
   const FROZEN_ROUNDS = 4;
 
-  // Pieces that have died so far. A pawn brought back by a king still counts.
+  // Pieces that have died so far. A pawn brought back by a New Year's king still counts.
   function deadCount(bd) {
-    const revived = bd.filter((p) => p && p.type === 'K' && p.spent).length;
+    const revived = bd.filter((p) => p && p.type === 'K' && p.spent && chessSets[p.color] === 'newyear').length;
     return 32 - bd.filter(Boolean).length + revived;
   }
 
@@ -1376,7 +1385,7 @@
 
   // Some tricks only wake up once enough pieces have died.
   function isAwake(bd, piece) {
-    if (chessSet !== 'newyear') return true;
+    if (chessSets[piece.color] !== 'newyear') return true;
     return piece.type === 'Q' ? barrageCharge(bd, piece) >= BARRAGE_WAKES_AT : piece.type === 'K' ? deadPawns(piece.color) > 0 : true;
   }
 
@@ -1386,8 +1395,8 @@
 
   // News for the strip under the board when a queen becomes ready to fire.
   function barrageNews(before, after) {
-    const ready = (bd) => bd.filter((p) => p && p.type === 'Q' && usesLeft(tricksLeft, p) && isAwake(bd, p)).length;
-    if (chessSet !== 'newyear' || !tricksLeft || deadCount(after) <= deadCount(before) || ready(after) <= ready(before)) return '';
+    const ready = (bd) => bd.filter((p) => p && p.type === 'Q' && chessSets[p.color] === 'newyear' && isAwake(bd, p)).length;
+    if (!tricksLeft || deadCount(after) <= deadCount(before) || ready(after) <= ready(before)) return '';
     return deadCount(before) < BARRAGE_WAKES_AT ? `🧧 ${BARRAGE_WAKES_AT} pieces have died: Red packet barrage is awake!`
       : `🧧 ${BARRAGE_WAKES_AT} more pieces have died: Red packet barrage is charged again!`;
   }
@@ -1425,7 +1434,8 @@
   // picked one move at a time: first every `via`, then where to go from there.
   function trickChoices() {
     const all = legalTricksFor(board, ...selected);
-    if (chessSet !== 'newyear' || board[idx(...selected)].type !== 'B') return all;
+    const { color, type } = board[idx(...selected)];
+    if (chessSets[color] !== 'newyear' || type !== 'B') return all;
     if (firstStop) return all.filter((m) => m.via.r === firstStop.r && m.via.c === firstStop.c);
     const stops = new Map(all.map(({ via }) => [idx(via.r, via.c), { ...via, trick: 'B', isFirst: true }]));
     return [...stops.values()];
@@ -1453,7 +1463,7 @@
   // firecrackers, counted in `tricks`. Every other piece has one use of its
   // own and is marked `spent` after it, so a promoted piece starts fresh.
   function usesLeft(tricks, piece) {
-    if (!tricks || !(piece.type in tricks[piece.color])) return 0;   // no tricks, or a bot
+    if (!tricks || !(piece.type in tricks[piece.color])) return 0;
     return piece.type === 'P' ? tricks[piece.color].P : piece.spent ? 0 : 1;   // a queen is never spent, see barrageCharge()
   }
 
@@ -1679,7 +1689,7 @@
   // be forced, but it can happen.)
   function isInsufficientMaterial(bd) {
     // Not over while a king can still bring back a pawn.
-    if (chessSet === 'newyear' && bd.some((p) => p && p.type === 'K' && usesLeft(tricksLeft, p) && deadPawns(p.color))) return false;
+    if (bd.some((p) => p && p.type === 'K' && chessSets[p.color] === 'newyear' && usesLeft(tricksLeft, p) && deadPawns(p.color))) return false;
     const extras = [];
     bd.forEach((p, i) => {
       if (p && p.type !== 'K') extras.push({ type: p.type, shade: (Math.floor(i / 8) + i % 8) % 2 });
@@ -1752,7 +1762,9 @@
         const sq = document.createElement('div');
         const isLight = (r + c) % 2 === 0;
         sq.className = 'sq ' + (isLight ? 'light' : 'dark');
-        if (chessSet === 'disco') sq.style.animationDelay = `${-((performance.now() / 1000 + ((r * 3 + c * 7 + r * c) % 10) * 1.4) % 14)}s`;   // by the clock, so redrawing the board doesn't restart the lights
+        const floor = chessSets[r < 4 && mode !== 'bot' ? 'b' : 'w'];   // each player's half looks like their own set
+        sq.classList.add('on-' + floor);
+        if (floor === 'disco') sq.style.animationDelay = `${-((performance.now() / 1000 + ((r * 3 + c * 7 + r * c) % 10) * 1.4) % 14)}s`;   // by the clock, so redrawing the board doesn't restart the lights
 
         if (lastMove && ((lastMove.from.r === r && lastMove.from.c === c) || (lastMove.to.trick !== 'Q' && lastMove.to.r === r && lastMove.to.c === c) || (lastMove.to.via && lastMove.to.via.r === r && lastMove.to.via.c === c))) {
           sq.classList.add('last-move');
@@ -1770,9 +1782,9 @@
           span.setAttribute('role', 'img');
           span.classList.toggle('enlarged', !!isSelected && !overfueled);
           if (piece.frozen) drawRich(span, piece.frozen, idx(r, c));
-          if (tricksLeft && piece.type in tricksLeft[piece.color]) {   // a bot's pieces have none
+          if (usesTricks(piece)) {
             const ready = usesLeft(tricksLeft, piece) && isAwake(bd, piece);
-            span.appendChild(sprite(CHESS_SETS[chessSet].tricks[piece.type].sprite, 'badge' + (ready ? '' : ' used')));
+            span.appendChild(sprite(setOf(piece.color).tricks[piece.type].sprite, 'badge' + (ready ? '' : ' used')));
           }
           sq.appendChild(span);
         }
@@ -1813,10 +1825,14 @@
     if (!selected) return;
     const piece = board[idx(...selected)];
     const { type, frozen } = piece;
-    const t = CHESS_SETS[chessSet].tricks[type];
+    if (!usesTricks(piece) && !frozen) {
+      trickTextEl.textContent = 'Classic pieces have no party tricks.';
+      return;
+    }
+    const t = usesTricks(piece) ? setOf(piece.color).tricks[type] : {};
     const left = usesLeft(tricksLeft, piece);
     const title = `${t.icon} ${t.name}${t.uses && left ? ` (${left} left)` : ''}: `;
-    const isNewYear = chessSet === 'newyear';
+    const isNewYear = chessSets[piece.color] === 'newyear';
     const charge = isNewYear && type === 'Q' ? barrageCharge(board, piece) : 0;
     if (frozen) trickTextEl.textContent = `🤑 Blinded by cash! This piece is too busy dancing to move for ${frozen === 1 ? 'this turn' : `${frozen} turns`}.`;
     else if (isNewYear && type === 'R' && !left) trickTextEl.textContent = `${title}used. Fuel it up by taking ${piece.fuel ? '1 more piece' : `${FUEL_NEEDED} pieces`} with this rook`;
@@ -2714,7 +2730,7 @@
       ${bishops.map(() => `<g class="bishop"><g ${side(color)}><use href="#disco-flask" width="100" height="100"/><g class="fizz">${[0, 1, 2, 3, 4, 5].map((k) => `<circle r="${5 + k % 3 * 2}" fill="${['#ff5fa8', '#ff8a3c', '#b04dff'][k % 3]}"/>`).join('')}</g><g class="cap"><use href="#mug-hat" width="100" height="100"/></g></g></g>`).join('')}
       <g class="scene" transform="translate(${vx - 30} ${vy - 30}) scale(1.6)" opacity="0"><rect width="100" height="100" fill="${getComputedStyle(boardEl.children[idx(to.r, to.c)]).backgroundColor}"/>
         ${edge.map((_, i) => puff(i, 'edge')).join('')}
-        <g class="victim"><g ${side(victim.color)}><use href="${victimEl.querySelector('use').getAttribute('href')}" x="10" y="10" width="80" height="80"/></g></g>
+        <g class="victim"><g ${side(victim.color)}><use href="${victimEl.querySelector('.sprite use').getAttribute('href')}" x="10" y="10" width="80" height="80"/></g></g>
         ${star('bonk', 42, 18)}${star('shink', 52, 74)}
         <g class="bat"><path d="M-4 0L-9 -72Q-10 -100 0 -100Q10 -100 9 -72L4 0Z" fill="#d99a55" stroke="#2b1608" stroke-width="4" stroke-linejoin="round"/><path d="M-4 -60L-3 -88" stroke="#f6cf98" stroke-width="4" stroke-linecap="round"/><path d="M-4 0L-5.5 -22H5.5L4 0Z" fill="#2b2b38" stroke="#2b1608" stroke-width="3"/><ellipse cy="1" rx="8" ry="4.5" fill="#2b2b38" stroke="#2b1608" stroke-width="3"/></g>
         <g class="knife"><path d="M0 0Q-11 -18 -10 -52H8V-8Z" fill="#dfe8f2" stroke="#1d2230" stroke-width="3.5" stroke-linejoin="round"/><path d="M3 -12V-48" stroke="#fff" stroke-width="3"/><rect x="-14" y="-59" width="26" height="8" rx="3" fill="#ffc933" stroke="#1d2230" stroke-width="3.5"/><rect x="-9" y="-92" width="16" height="34" rx="6" fill="#3a2a5c" stroke="#1d2230" stroke-width="3.5"/></g>
@@ -2837,7 +2853,7 @@
       <rect class="dark" x="${left}" y="${top}" width="800" height="800" fill="#0b0720" opacity="0"/>
       ${stops.slice(1).map((stop, i) => { const d = streak(stops[i], stop); return `<g class="track" fill="none" stroke-linejoin="round" stroke-linecap="round" opacity="0"><path d="${d}" stroke="#2fe3ff" stroke-width="16" opacity="0.4"/><path d="${d}" stroke="#2fe3ff" stroke-width="8"/><path d="${d}" stroke="#fff" stroke-width="3.5"/></g>`; }).join('')}
       ${victims.map((q, i) => {
-        const href = pieceElOn(q).querySelector('use').getAttribute('href'), color = board[idx(q.r, q.c)].color;
+        const href = pieceElOn(q).querySelector('.sprite use').getAttribute('href'), color = board[idx(q.r, q.c)].color;
         return `<g transform="translate(${q.dc * 100} ${q.dr * 100})"><g class="victim piece ${color === 'w' ? 'white-piece' : 'black-piece'}"><use class="whole" href="${href}" x="10" y="10" width="80" height="80"/><g class="halves" style="display:none">${half(i, 0, href)}${half(i, 1, href)}</g></g>
           <path class="cut" d="M-28 50Q50 43 128 50Q50 57 -28 50Z" fill="#fff" stroke="#2fe3ff" stroke-width="3" opacity="0"/></g>`;
       }).join('')}
@@ -3046,7 +3062,7 @@
     firstStop = null;
     lastTrick = null;
     if (to.trick) {
-      const t = CHESS_SETS[chessSet].tricks[piece.type];
+      const t = setOf(piece.color).tricks[piece.type];
       const who = mode === 'bot' ? 'You' : piece.color === 'w' ? 'White' : 'Black';
       lastTrick = `${t.icon} ${who} used ${t.name}!`;
       if (to.trick === 'disco' && piece.type === 'P') {
@@ -3063,7 +3079,7 @@
     lastMove = { from, to, promo: promoType, took: allCaptured.length };
     selected = null;
     legalForSelected = [];
-    if (!to.trick && piece.type === 'R' && allCaptured.length && chessSet === 'newyear' && usesTricks(piece)) fuelRook(to);
+    if (!to.trick && piece.type === 'R' && allCaptured.length && chessSets[piece.color] === 'newyear') fuelRook(to);
     if (!overfueled) endTurn();
   }
 
@@ -3649,58 +3665,74 @@
   const menuBackBtn = document.getElementById('menuBackBtn');
 
   const menuSets = document.getElementById('menuSets');
-  let menuSet = chessSet;   // what's picked in the box; only applied once a game starts
-
-  function pickSet(name) {
-    menuSet = name;
-    for (const btn of menuSets.querySelectorAll('button')) btn.setAttribute('aria-pressed', btn.dataset.set === name);
+  const menuStart = document.getElementById('menuStart');
+  let menuPicks = { ...chessSets };   // what's picked in the box; only applied once a game starts
+  for (const row of menuSets.children) {
+    row.insertAdjacentHTML('beforeend', Object.entries(CHESS_SETS).map(([set, { label }]) => `<button type="button" data-set="${set}">${label}</button>`).join(''));
+    for (const btn of row.querySelectorAll('button')) btn.addEventListener('click', () => pickSets({ ...menuPicks, [row.dataset.color]: btn.dataset.set }));
   }
 
-  function showMenu(choosingLevel) {
-    menuSets.hidden = choosingLevel;
-    menuTitle.textContent = choosingLevel ? 'Choose a level' : 'Play against a person or play against a bot?';
-    menuOpponent.hidden = choosingLevel;
-    menuLevel.hidden = !choosingLevel;
-    // Back from the levels; Cancel only if there's a game to return to.
-    menuBackBtn.textContent = choosingLevel ? '← Back' : 'Cancel';
-    menuBackBtn.hidden = !choosingLevel && !mode;
+  function pickSets(picks) {
+    menuPicks = picks;
+    for (const row of menuSets.children) {
+      for (const btn of row.querySelectorAll('button')) btn.setAttribute('aria-pressed', btn.dataset.set === picks[row.dataset.color]);
+    }
+  }
+  pickSets(menuPicks);
+
+  // The box has two steps: 'opponent', then 'pvp' (both players' sets) or 'bot' (your set and its level).
+  function showMenu(step) {
+    menuTitle.textContent = { opponent: 'Play against a person or play against a bot?', pvp: 'Pick your chess sets', bot: 'Choose a level' }[step];
+    menuOpponent.hidden = step !== 'opponent';
+    menuSets.hidden = step === 'opponent';
+    menuSets.children[0].querySelector('span').textContent = step === 'bot' ? 'Your chess set' : "⚪ White's chess set";
+    menuSets.children[1].hidden = step === 'bot';
+    menuStart.hidden = step !== 'pvp';
+    menuLevel.hidden = step !== 'bot';
+    // Back to the first step; Cancel only if there's a game to return to.
+    menuBackBtn.textContent = step === 'opponent' ? 'Cancel' : '← Back';
+    menuBackBtn.hidden = step === 'opponent' && !mode;
     menuBackdrop.hidden = false;
   }
+
+  // The rules of a set's tricks, as list items.
+  const trickRules = ({ rules, tricks }, title = 'Party tricks') => (tricks
+    ? `<li><b>${title}</b>: select a piece, then "Use it". ${rules}${mode === 'bot' ? " The bot has no tricks and doesn't know about yours. Surprise it!" : ''}</li>`
+      + Object.values(tricks).map((t) => `<li>${t.icon} <b>${t.piece}, ${t.name}</b>: ${t.text}</li>`).join('')
+    : `<li><b>${title}</b>: none, just normal chess.</li>`);
 
   async function startGame(newMode, level) {
     menuBackdrop.hidden = true;
     while (animating) await wait(30);   // a bot move may still be landing
     mode = newMode;
     botLevel = level;
-    chessSet = menuSet;
-    for (const set in CHESS_SETS) document.body.classList.toggle('set-' + set, chessSet === set);
-    const { name, tricks } = CHESS_SETS[chessSet];
-    trickListEl.hidden = !tricks;
-    trickListEl.innerHTML = tricks
-      ? '<li><b>Party tricks</b>: select a piece, then "Use it". ' +
-        CHESS_SETS[chessSet].rules +
-        (mode === 'bot' ? " The bot has no tricks and doesn't know about yours. Surprise it!" : '') + '</li>' +
-        Object.values(tricks).map((t) => `<li>${t.icon} <b>${t.piece}, ${t.name}</b>: ${t.text}</li>`).join('')
-      : '';
+    chessSets = { w: menuPicks.w, b: mode === 'bot' ? 'classic' : menuPicks.b };
+    const sets = Object.values(chessSets), [white, black] = [setOf('w'), setOf('b')], isMixed = mode === 'pvp' && white !== black;
+    for (const set in CHESS_SETS) document.body.classList.toggle('set-' + set, mode === 'bot' ? chessSets.w === set : sets.includes(set));
+    trickListEl.hidden = !white.tricks && !black.tricks;
+    trickListEl.innerHTML = isMixed ? trickRules(white, `⚪ White's tricks (${white.name})`) + trickRules(black, `⚫ Black's tricks (${black.name})`) : trickRules(white);
     modeLabelEl.textContent = mode === 'bot'
       ? `You (White) vs Bot (Black) · ${level[0].toUpperCase()}${level.slice(1)}`
-      : 'Player vs Player';
-    if (chessSet !== 'classic') modeLabelEl.textContent += ` · ${name} set`;
+      : isMixed ? `⚪ ${white.name} vs ⚫ ${black.name}` : 'Player vs Player';
+    if (!isMixed && white.tricks) modeLabelEl.textContent += ` · ${white.name} set`;
     if (level === 'stockfish') startStockfish().catch(() => {});   // get it ready before the first reply
     reset();
   }
 
   const trickListEl = document.getElementById('trickList');
-  for (const btn of menuSets.querySelectorAll('button')) btn.addEventListener('click', () => pickSet(btn.dataset.set));
   trickBtn.addEventListener('click', toggleTrick);
-  document.getElementById('pvpBtn').addEventListener('click', () => startGame('pvp', null));
-  document.getElementById('pvbBtn').addEventListener('click', () => showMenu(true));
+  document.getElementById('pvpBtn').addEventListener('click', () => showMenu('pvp'));
+  document.getElementById('startBtn').addEventListener('click', () => startGame('pvp', null));
+  document.getElementById('pvbBtn').addEventListener('click', () => showMenu('bot'));
   for (const btn of menuLevel.children) btn.addEventListener('click', () => startGame('bot', btn.dataset.level));
   menuBackBtn.addEventListener('click', () => {
-    if (menuLevel.hidden) menuBackdrop.hidden = true;
-    else showMenu(false);
+    if (menuOpponent.hidden) showMenu('opponent');
+    else menuBackdrop.hidden = true;
   });
-  document.getElementById('changeBtn').addEventListener('click', () => { pickSet(chessSet); showMenu(false); });
+  document.getElementById('changeBtn').addEventListener('click', () => {
+    pickSets(mode === 'bot' ? { ...menuPicks, w: chessSets.w } : chessSets);   // drops picks that were cancelled
+    showMenu('opponent');
+  });
 
   document.getElementById('resetBtn').addEventListener('click', reset);
   undoBtn.addEventListener('click', undo);
