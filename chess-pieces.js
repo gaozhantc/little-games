@@ -156,10 +156,10 @@
 
     // Disco king: his cross and base. The page adds the big gold mirror ball, since it spins,
     // then his DJ headphones and sunglasses on top, which stay still.
-    'king-disco': `<path d="M47.5 2.5H52.5Q56 2.5 56 6V8H62.5Q66 8 66 11.5V14Q66 17.5 62.5 17.5H56V30H44V17.5H37.5Q34 17.5 34 14V11.5Q34 8 37.5 8H44V6Q44 2.5 47.5 2.5Z" fill="#ffc933" stroke="var(--piece-line)" stroke-width="4.5" stroke-linejoin="round"/>${base}`,
-    'king-disco-gear': `<path d="M21 46C21 19 79 19 79 46" fill="none" stroke="var(--piece-line)" stroke-width="12"/><path d="M21 46C21 19 79 19 79 46" fill="none" stroke="#2fe3ff" stroke-width="4.5"/>
+    'king-disco': `<path transform="translate(0 .3)scale(1 .85)" d="M47.5 2.5H52.5Q56 2.5 56 6V8H62.5Q66 8 66 11.5V14Q66 17.5 62.5 17.5H56V30H44V17.5H37.5Q34 17.5 34 14V11.5Q34 8 37.5 8H44V6Q44 2.5 47.5 2.5Z" fill="#ffc933" stroke="var(--piece-line)" stroke-width="4.5" stroke-linejoin="round"/>${base}`,
+    'king-disco-gear': `<g transform="translate(50 52) scale(1.17) translate(-50 -50)"><path d="M21 46C21 19 79 19 79 46" fill="none" stroke="var(--piece-line)" stroke-width="12"/><path d="M21 46C21 19 79 19 79 46" fill="none" stroke="#2fe3ff" stroke-width="4.5"/>
       <g fill="#1d1a38" stroke="var(--piece-line)" stroke-width="4.5"><rect x="10" y="37" width="17" height="29" rx="7.5"/><rect x="73" y="37" width="17" height="29" rx="7.5"/></g><path d="M18.5 45V58M81.5 45V58" stroke="#2fe3ff" stroke-width="5" stroke-linecap="round"/>
-      <path d="M27 42H73V47Q72 60 62 60Q53 60 51.5 49H48.5Q47 60 38 60Q28 60 27 47Z" fill="#12101f" stroke="#12101f" stroke-width="3.5" stroke-linejoin="round"/><path d="M33 47L39 55M39 47L43 52M58 47L64 55M64 47L68 52" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/>`,
+      <path d="M27 42H73V47Q72 60 62 60Q53 60 51.5 49H48.5Q47 60 38 60Q28 60 27 47Z" fill="#12101f" stroke="#12101f" stroke-width="3.5" stroke-linejoin="round"/><path d="M33 47L39 55M39 47L43 52M58 47L64 55M64 47L68 52" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/></g>`,
 
     // The disco set's icon: a lit mirror ball, with coloured beams shining off it.
     'icon-disco': `${['#ff5fb8', '#ffc933', '#35d6e8', '#9a6bff', '#ff5fb8', '#ffc933', '#35d6e8', '#9a6bff'].map((color, i) => `<path d="M50 54L41 4H59Z" fill="${color}" transform="rotate(${i * 45 + 22.5} 50 54)"/>`).join('')}
