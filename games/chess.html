@@ -913,7 +913,7 @@
         P: { icon: '🎛️', sprite: 'trick-crank', piece: 'Pawn', name: 'Crank it up', uses: 1, hint: 'click the pawn to turn it up', text: 'needs 3 or more of your pawns side by side, off their starting row. Uses this turn, but next turn you get 2 moves in a row, and 1 more for every extra pawn: 4 pawns give 3 moves, 5 give 4, and so on. Giving check ends your turn early. Works once per game' },
         N: { icon: '🌙', sprite: 'moon', piece: 'Knight', name: 'Moonwalk', hint: 'click the piece to take', text: 'takes a piece, then moonwalks back to where it started' },
         B: { icon: '🔪🩸', sprite: 'trick-chaos', piece: 'Bishop', name: 'Chaos Criminal', hint: 'click the lonely piece', text: 'only works right after a capture. Pick any enemy piece that is all alone, with no other piece in the 8 squares around it. Purple smoke fills the board, and when it clears, that piece is gone. Never works on a king' },
-        R: { icon: '🔊', sprite: 'trick-bass', piece: 'Rook', name: 'Bass drop', hint: 'click the rook to drop it', text: 'pushes every piece touching it one square away, yours too, if there is room. Enemies pushed off the board are gone, but kings hold on' },
+        R: { icon: '🔊', sprite: 'trick-bass', piece: 'Rook', name: 'Bass drop', hint: 'click the rook to drop it', text: 'pushes every piece up to 2 squares away from it one square further, yours too, if there is room. Enemies pushed off the board are gone, but kings hold on' },
         Q: { icon: '⚡', sprite: 'trick-lightning', piece: 'Queen', name: 'Lightning dance', hint: 'click the queen to draw her blade', text: 'needs 2 or more pieces touching her, from either side. She slices every piece in the 8 squares around her, YOURS TOO, slots her bolt back in, and they all explode at once. Never works on a king' },
         K: { icon: '🔄', sprite: 'trick-swap', piece: 'King', name: 'Dance swap', hint: 'click the piece to swap with', text: 'swaps places with any of your pieces, even to get out of check' },
       },
@@ -1291,16 +1291,21 @@
     return isPrey(p, color) && !around(q).some((n) => pieceAt(bd, n)) ? [q] : [];
   });
 
-  // Where a bass drop sends each piece around the rook; `to` is null for an
-  // enemy that falls off the board. Pieces with no room aren't listed.
+  // Where a bass drop sends each piece near the rook: one square further out. `to` is null
+  // for an enemy that falls off the board. Pieces with no room aren't listed.
+  const BASS_REACH = 2;
   function bassPushes(bd, from) {
-    const { color } = pieceAt(bd, from), pushes = [];
-    for (const { r, c, dr, dc } of around(from)) {
-      const p = pieceAt(bd, { r, c }), to = { r: r + dr, c: c + dc };
-      if (!p) continue;
-      if (!inBounds(to.r, to.c)) { if (isPrey(p, color)) pushes.push({ r, c, dr, dc, to: null }); continue; }
-      if (bd[idx(to.r, to.c)] || (p.type === 'P' && (to.r === 0 || to.r === 7))) continue;   // pawns can't stand on the end rows
-      pushes.push({ r, c, dr, dc, to });
+    const { color } = pieceAt(bd, from), left = bd.slice(), pushes = [];
+    for (let ring = BASS_REACH; ring > 0; ring--) {   // the outer ring goes first, to make room
+      for (let y = -ring; y <= ring; y++) for (let x = -ring; x <= ring; x++) {
+        if (Math.max(Math.abs(y), Math.abs(x)) !== ring) continue;
+        const r = from.r + y, c = from.c + x, dr = Math.sign(y), dc = Math.sign(x);
+        const p = pieceAt(bd, { r, c }), to = { r: r + dr, c: c + dc }, isOff = !inBounds(to.r, to.c);
+        if (!p || (isOff ? !isPrey(p, color) : left[idx(to.r, to.c)] || (p.type === 'P' && (to.r === 0 || to.r === 7)))) continue;   // pawns can't stand on the end rows
+        left[idx(r, c)] = null;
+        if (!isOff) left[idx(to.r, to.c)] = p;
+        pushes.push({ r, c, dr, dc, to: isOff ? null : to });
+      }
     }
     return pushes;
   }
@@ -2791,7 +2796,7 @@
       place({ sx: 1 + pump, sy: 1 - pump * 0.6 + (since < 0 ? 0.12 * wind : 0) });
       rings.forEach((ring, i) => {
         const t = Math.max(0, Math.min(1, (since - i * 90) / 480));
-        ring.setAttribute('r', 30 + 200 * (1 - (1 - t) ** 2));
+        ring.setAttribute('r', 30 + 300 * (1 - (1 - t) ** 2));
         ring.setAttribute('stroke-width', 22 * (1 - t));
         ring.setAttribute('opacity', since > i * 90 ? 1 - t : 0);
       });
