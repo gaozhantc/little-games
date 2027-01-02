@@ -146,14 +146,13 @@
       <circle cx="50" cy="53" r="13.5" fill="#1b1533" stroke="#3fe0f5" stroke-width="3.5"/><circle cx="50" cy="53" r="8" fill="none" stroke="#3a2f63" stroke-width="2"/><circle cx="50" cy="53" r="4" fill="#4b34a8"/><path d="M34.5 37.5H34.6M65.4 37.5H65.5M34.5 67H34.6M65.4 67H65.5" stroke="#9a86e8" stroke-width="3" stroke-linecap="round"/>
       <path d="M25 8H38V17H44V8H56V17H62V8H75V27Q75 34 68 34H32Q25 34 25 27Z" ${body}/><path d="M34 26H42M46 26H54M58 26H66" stroke="#ff5fb8" stroke-width="4" stroke-linecap="round"/>${base}`,
 
-    // Disco queen: a rock star's crown. Black steel with a neon edge, chrome spikes and a
-    // lightning bolt, and a microphone for its middle tip.
-    'piece-Q-disco': `<path d="M46 24H54L53 58H47Z" fill="#3a3358" stroke="var(--piece-line)" stroke-width="4" stroke-linejoin="round"/>
-      <g stroke-linejoin="round"><path d="M13 24L31 44L29 14L42 37H58L71 14L69 44L87 24L73 72H27Z" fill="none" stroke="var(--piece-line)" stroke-width="9"/><path d="M13 24L31 44L29 14L42 37H58L71 14L69 44L87 24L73 72H27Z" fill="#1d1a38" stroke="#2fe3ff" stroke-width="3"/></g>
-      <path d="M13 24L23 35L18 40ZM29 14L37 28L30 29ZM71 14L63 28L70 29ZM87 24L77 35L82 40Z" fill="#e6ecfb"/>
-      
-      <path d="M55 38L36 57H47L43 71L64 52H53Z" fill="#ffe14a"/>
-      <circle cx="50" cy="14" r="11" fill="#cfd8f2" stroke="var(--piece-line)" stroke-width="4.5"/><path d="M43 9L55 21M49 5L59 15M57 8L45 20M51 5L41 15" stroke="#7d88b3" stroke-width="2"/><path d="M42 25H58" stroke="#ffc933" stroke-width="5" stroke-linecap="round"/>${base}`,
+    // Disco queen: a rock star's crown. Black steel with a neon edge and a lightning bolt, on a
+    // gold band. It keeps a queen's five round tips, so beginners know her; the middle one is a microphone.
+    'piece-Q-disco': `<g stroke-linejoin="round"><path d="M14 30L32 48L31 20L45 42L50 24L55 42L69 20L68 48L86 30L74 72H26Z" fill="none" stroke="var(--piece-line)" stroke-width="9"/><path d="M14 30L32 48L31 20L45 42L50 24L55 42L69 20L68 48L86 30L74 72H26Z" fill="#1d1a38" stroke="#2fe3ff" stroke-width="3"/></g>
+      <path d="M54 37L39 53H48L45 65L61 49H52Z" fill="#ffe14a"/>
+      <path d="M27 66H73L71 74H29Z" fill="#ffc933"/>
+      <circle cx="14" cy="28" r="6" fill="#ffc933" stroke="var(--piece-line)" stroke-width="4"/><circle cx="31" cy="17" r="6" fill="#ffc933" stroke="var(--piece-line)" stroke-width="4"/><circle cx="69" cy="17" r="6" fill="#ffc933" stroke="var(--piece-line)" stroke-width="4"/><circle cx="86" cy="28" r="6" fill="#ffc933" stroke="var(--piece-line)" stroke-width="4"/>
+      <circle cx="50" cy="13" r="9.5" fill="#cfd8f2" stroke="var(--piece-line)" stroke-width="4"/><path d="M44 9L54 19M49 5L58 14M56 8L46 18M51 5L42 14" stroke="#7d88b3" stroke-width="1.8"/><path d="M43 23H57" stroke="#ffc933" stroke-width="4.5" stroke-linecap="round"/>${base}`,
 
     // Disco king: his cross and base. The page adds the big gold mirror ball, since it spins.
     'king-disco': `<path d="M47.5 2.5H52.5Q56 2.5 56 6V8H62.5Q66 8 66 11.5V14Q66 17.5 62.5 17.5H56V30H44V17.5H37.5Q34 17.5 34 14V11.5Q34 8 37.5 8H44V6Q44 2.5 47.5 2.5Z" ${body}/>${base}`,
